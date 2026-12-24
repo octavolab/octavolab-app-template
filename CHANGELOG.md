@@ -3,7 +3,7 @@ All notable changes to this project are documented here (Keep a Changelog, semve
 
 ## [Unreleased] - staging deployment hardening
 
-### Security (2026-12-24, nightly osv-scanner failures)
+### Fixed (2026-12-24, nightly CI failures: osv-scanner, trivy, E2E and a flaky unit test)
 - Dependencies raised to patched, mature releases (all older than `minimumReleaseAge`): `vite` ^6.4.6 (web), `zod` ^4.6.7,
   `fastify-type-provider-zod` ^5.1.0 and `@fastify/static` ^10.1.12 (api), `@typescript-eslint/*` ^8.76.0 (root).
 - `pnpm-workspace.yaml` overrides force patched transitive versions: `cross-spawn` ^7.1.2, `semver` 7.x ^7.8.6 and
@@ -19,13 +19,15 @@ All notable changes to this project are documented here (Keep a Changelog, semve
   CVE-2026-140044, CVE-2026-38754). Both `FROM` lines now pin `node:22-alpine` to its current digest (Node 22.24.0,
   Alpine 3.25, published 2026-12-16, older than the 7-day cooldown). That base still ships busybox 1.38.0-r9 with
   CVE-2026-124747, so the runtime stage also upgrades `busybox`, `busybox-binsh` and `ssl_client` from the Alpine
-  repository (fixed in 1.38.0-r12); to be removed when the pinned base carries the fix.
-- E2E in CI runs with one Playwright worker: on the ubuntu-26.04 runner Playwright started 2 workers and the shared
+  repository with a `>=1.38.0-r12` floor; to be removed when the pinned base carries the fix.
+- E2E runs with one Playwright worker (CI and local): on the ubuntu-26.04 runner Playwright started 2 workers and the shared
   seeded accounts collided (sign-out revokes every session of the user: 401 during checkout, then the login rate limit).
 - Secret strength check: the `xxxx` placeholder fragment matched case-insensitively inside correctly generated base64
   secrets (about 1 in 17,000), so production could refuse a good `SESSION_SECRET` at boot and the unit test that draws
   2,000 random secrets failed in about 11 % of runs (it failed `quality` in run 51574804553). The filler rule is now
   eight `x` in a row; regression test added.
+- zod 4 words validation errors differently: the `message` text of 400 responses changes (status and error code do not;
+  the web app maps errors by status).
 - `docs/openapi.json` regenerated with zod 4 native JSON Schema (documentation only: key order, e-mail `pattern`,
   safe-integer bounds; non-strict request bodies no longer print `additionalProperties: false`, runtime still strips
   unknown keys as before).

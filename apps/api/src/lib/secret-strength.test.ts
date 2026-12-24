@@ -24,7 +24,7 @@ describe("secret strength", () => {
     const random = randomBytes(48).toString("base64").replace(/x/gi, "Q");
     expect(weakSessionSecretReason(`${random.slice(0, 30)}xXxX${random.slice(34)}`)).toBeNull();
     expect(weakSessionSecretReason(`${random.slice(0, 30)}xxxxXXXX${random.slice(38)}`)).toMatch(/placeholder/);
-    expect([looksLikePlaceholder("xxxxxxxx"), looksLikePlaceholder("xXxXabcd"), looksLikePlaceholder("My-Password-1")]).toEqual([true, false, true]);
+    expect([looksLikePlaceholder("xxxxxxxx"), looksLikePlaceholder("xxxxxxx"), looksLikePlaceholder("xXxXabcd"), looksLikePlaceholder("My-Password-1")]).toEqual([true, false, false, true]);
     expect(weakDatabaseUrlReason("postgresql://app:xxxxxxxxxxxxxxxxxxxxabcdefgh@db.example/app")).toMatch(/placeholder/);
   });
   it("rejects short, placeholder, repetitive and low-entropy session secrets", () => {
