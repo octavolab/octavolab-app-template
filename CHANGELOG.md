@@ -22,6 +22,10 @@ All notable changes to this project are documented here (Keep a Changelog, semve
   repository (fixed in 1.38.0-r12); to be removed when the pinned base carries the fix.
 - E2E in CI runs with one Playwright worker: on the ubuntu-26.04 runner Playwright started 2 workers and the shared
   seeded accounts collided (sign-out revokes every session of the user: 401 during checkout, then the login rate limit).
+- Secret strength check: the `xxxx` placeholder fragment matched case-insensitively inside correctly generated base64
+  secrets (about 1 in 17,000), so production could refuse a good `SESSION_SECRET` at boot and the unit test that draws
+  2,000 random secrets failed in about 11 % of runs (it failed `quality` in run 51574804553). The filler rule is now
+  eight `x` in a row; regression test added.
 - `docs/openapi.json` regenerated with zod 4 native JSON Schema (documentation only: key order, e-mail `pattern`,
   safe-integer bounds; non-strict request bodies no longer print `additionalProperties: false`, runtime still strips
   unknown keys as before).

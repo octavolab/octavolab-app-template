@@ -19,7 +19,19 @@ export function shannonBitsPerChar(s: string): number {
 }
 
 /** Fragments that only appear in placeholders and examples (.env.example, docs, tests). Compared case-insensitively. */
-const PLACEHOLDERS = ["change-me", "changeme", "replace-me", "example", "placeholder", "your-secret", "ci-only", "not-a-secret", "password", "xxxx"];
+const PLACEHOLDERS = ["change-me", "changeme", "replace-me", "example", "placeholder", "your-secret", "ci-only", "not-a-secret", "password"];
+/**
+ * A run of "x" filler. Eight, not four: compared case-insensitively, four ("xXxX") turns up in about 1 of 17,000 secrets
+ * from `openssl rand -base64 48`, so a correctly generated secret was refused at boot now and then (and the unit test
+ * that draws 2,000 of them failed in about 11 % of runs; CI run 51574804553). Eight in a row is about 5 in 100 billion.
+ */
+const X_FILLER = /x{8,}/i;
+
+/** True when the value contains a template fragment or "xxxxxxxx" filler. */
+export function looksLikePlaceholder(value: string): boolean {
+  const lower = value.toLowerCase();
+  return PLACEHOLDERS.some((p) => lower.includes(p)) || X_FILLER.test(value);
+}
 
 /** True when the string is a shorter unit repeated (e.g. "abcabcabc", the hex alphabet twice): not random whatever its entropy. */
 export function isRepeatedPattern(s: string): boolean {
@@ -41,8 +53,7 @@ export const SESSION_SECRET_MIN_DISTINCT = 10;
 
 export function weakSessionSecretReason(secret: string): string | null {
   if (secret.length < SESSION_SECRET_MIN_LENGTH) return `must be at least ${SESSION_SECRET_MIN_LENGTH} characters`;
-  const lower = secret.toLowerCase();
-  if (PLACEHOLDERS.some((p) => lower.includes(p))) return "looks like a placeholder; generate it with `openssl rand -base64 48`";
+  if (looksLikePlaceholder(secret)) return "looks like a placeholder; generate it with `openssl rand -base64 48`";
   if (isRepeatedPattern(secret)) return "is a repeated pattern; generate it with `openssl rand -base64 48`";
   if (new Set(secret).size < SESSION_SECRET_MIN_DISTINCT) return `too few distinct characters (need ${SESSION_SECRET_MIN_DISTINCT}); generate it with \`openssl rand -base64 48\``;
   const bits = shannonBitsPerChar(secret);
@@ -66,8 +77,7 @@ export function weakDatabaseUrlReason(url: string): string | null {
   if (!/^postgres(ql)?:$/.test(u.protocol)) return "must be a postgresql:// URL";
   const password = decodeURIComponent(u.password);
   if (password.length < DATABASE_PASSWORD_MIN_LENGTH) return `must include a password of at least ${DATABASE_PASSWORD_MIN_LENGTH} characters`;
-  const lower = password.toLowerCase();
-  if (PLACEHOLDERS.some((p) => lower.includes(p)) || new Set(password).size < 8) return "has a placeholder or low-entropy password";
+  if (looksLikePlaceholder(password) || new Set(password).size < 8) return "has a placeholder or low-entropy password";
   if (["localhost", "127.0.0.1", "::1", "[::1]"].includes(u.hostname)) return "points at localhost; production must use the managed database";
   return null;
 }
