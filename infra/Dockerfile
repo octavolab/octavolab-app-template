@@ -1,6 +1,6 @@
 # Multi-stage build: web static files are served by the API container.
-FROM node:22.24.0-alpine3.24@sha256:c61d3350ca158f233d0089b94230c2225bbad04cf25d7c7b9f7dd1a113ff8a75 AS base
-# Base image pinned by digest (node:22.24.0-alpine3.24, Alpine 3.24.4, published 2026-12-09); Dependabot (docker) proposes updates after its 7-day cooldown.
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS base
+# Base image pinned by digest (node:22-alpine as of 2026-12-24: Node 22.24.0 on Alpine 3.25, published 2026-12-16); Dependabot (docker) proposes updates after its 7-day cooldown.
 # openssl: Prisma detects the musl/OpenSSL 3 engine from it (without it, generate and migrate pick the wrong engine).
 RUN apk add --no-cache openssl
 # Corepack fetches the pnpm version pinned in package.json (packageManager) here, at build time only.
@@ -18,14 +18,11 @@ RUN rm -rf node_modules apps/*/node_modules packages/*/node_modules \
  && CI=true pnpm install --prod --frozen-lockfile --offline \
  && pnpm --filter @octavolab/db generate
 
-FROM node:22.24.0-alpine3.24@sha256:c61d3350ca158f233d0089b94230c2225bbad04cf25d7c7b9f7dd1a113ff8a75 AS runtime
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS runtime
 # No corepack and no pnpm at runtime: nothing is downloaded when the container starts.
 # The base image bundles npm, npx and corepack; the app never uses them at runtime and npm's own
 # dependencies carry HIGH advisories (trivy, first real run), so they are removed from the runtime image.
-# busybox: the pinned base still ships busybox 1.37.0-r31 (HIGH: CVE-2026-124747, CVE-2026-140044, CVE-2026-38754; trivy,
-# 2026-12-24). The fix (>= 1.37.0-r35) is in the Alpine 3.24 repository, so the three busybox packages are upgraded from
-# it. Remove this upgrade once the pinned base digest ships busybox >= 1.37.0-r35 (review by 2027-02-28).
-RUN apk add --no-cache openssl && apk upgrade --no-cache busybox busybox-binsh ssl_client && addgroup -S app && adduser -S app -G app \
+RUN apk add --no-cache openssl && addgroup -S app && adduser -S app -G app \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
            /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 WORKDIR /app
