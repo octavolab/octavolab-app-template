@@ -15,10 +15,11 @@ All notable changes to this project are documented here (Keep a Changelog, semve
   import bullmq or schedule cron jobs, so the parser never receives input.
 - zod 4 removed `.innerType()` on refined objects: `routes/mfa.ts` builds the `/auth/2fa/disable` body from a shared
   `SecondFactorShape` (same validation: strict object, exactly one of `code` or `recoveryCode`).
-- Image: trivy failed the PR on 9 HIGH findings in busybox 1.37.0-r31 (CVE-2026-124747, CVE-2026-140044,
-  CVE-2026-38754). The runtime stage now upgrades `busybox`, `busybox-binsh` and `ssl_client` from the Alpine 3.24
-  repository (fixed in 1.37.0-r35); to be removed when the pinned base ships the fix. Base image moved to
-  `node:22.24.0-alpine3.24` by its 2026-12-09 digest (older than the 7-day cooldown), which alone did not carry the fix.
+- Image: trivy failed the PR on 9 HIGH findings in busybox 1.37.0-r31 of the 2026-10-22 base digest (CVE-2026-124747,
+  CVE-2026-140044, CVE-2026-38754). Both `FROM` lines now pin `node:22-alpine` to its current digest (Node 22.24.0,
+  Alpine 3.25, published 2026-12-16, older than the 7-day cooldown). That base still ships busybox 1.38.0-r9 with
+  CVE-2026-124747, so the runtime stage also upgrades `busybox`, `busybox-binsh` and `ssl_client` from the Alpine
+  repository (fixed in 1.38.0-r12); to be removed when the pinned base carries the fix.
 - E2E in CI runs with one Playwright worker: on the ubuntu-26.04 runner Playwright started 2 workers and the shared
   seeded accounts collided (sign-out revokes every session of the user: 401 during checkout, then the login rate limit).
 - `docs/openapi.json` regenerated with zod 4 native JSON Schema (documentation only: key order, e-mail `pattern`,

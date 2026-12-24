@@ -22,7 +22,10 @@ FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f
 # No corepack and no pnpm at runtime: nothing is downloaded when the container starts.
 # The base image bundles npm, npx and corepack; the app never uses them at runtime and npm's own
 # dependencies carry HIGH advisories (trivy, first real run), so they are removed from the runtime image.
-RUN apk add --no-cache openssl && addgroup -S app && adduser -S app -G app \
+# busybox: the current node:22-alpine digest still ships busybox 1.38.0-r9 (HIGH CVE-2026-124747; trivy, 2026-12-24,
+# run 51574288489). The fix (1.38.0-r12) is in the Alpine 3.25 repository, so the three busybox packages are upgraded
+# from it. Remove this upgrade once the pinned base digest ships busybox >= 1.38.0-r12 (review by 2027-02-28).
+RUN apk add --no-cache openssl && apk upgrade --no-cache busybox busybox-binsh ssl_client && addgroup -S app && adduser -S app -G app \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
            /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 WORKDIR /app
