@@ -15,6 +15,10 @@ All notable changes to this project are documented here (Keep a Changelog, semve
   import bullmq or schedule cron jobs, so the parser never receives input.
 - zod 4 removed `.innerType()` on refined objects: `routes/mfa.ts` builds the `/auth/2fa/disable` body from a shared
   `SecondFactorShape` (same validation: strict object, exactly one of `code` or `recoveryCode`).
+- Base image `node:22.24.0-alpine3.24` pinned by its 2026-12-09 digest (older than the 7-day cooldown): trivy failed the
+  PR on 9 HIGH findings in busybox 1.37.0-r31 (CVE-2026-124747, CVE-2026-140044, CVE-2026-38754) of the 2026-10-22 digest.
+- E2E in CI runs with one Playwright worker: on the ubuntu-26.04 runner Playwright started 2 workers and the shared
+  seeded accounts collided (sign-out revokes every session of the user: 401 during checkout, then the login rate limit).
 - `docs/openapi.json` regenerated with zod 4 native JSON Schema (documentation only: key order, e-mail `pattern`,
   safe-integer bounds; non-strict request bodies no longer print `additionalProperties: false`, runtime still strips
   unknown keys as before).
