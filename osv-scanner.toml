@@ -1,0 +1,5 @@
+# osv-scanner exceptions. Every entry needs a reason and an expiry (Module C 6.3, point 6).
+[[IgnoredVulns]]
+id = "GHSA-r9w7-75q6-r884"
+ignoreUntil = 2027-02-28T00:00:00Z
+reason = "cron-parser reaches the lockfile only through bullmq 5 (repeatable/cron jobs). The app does not import bullmq yet and never schedules cron or repeatable jobs, so the vulnerable parser never receives input. Re-check when bullmq ships a release that requires a fixed cron-parser."

@@ -21,11 +21,8 @@ onlyBuiltDependencies:
 # to an older mature version by itself. Pin to a release older than minimumReleaseAge; Dependabot bumps it.
 overrides:
   rollup: 4.64.7
-# Security-fix exception (2026-10-22): vitest 4.1.12 fixes GHSA advisories in @vitest/mocker and is
-# 6 days old. Dev-only (tests never ship in the image). Remove this exclusion after 2026-10-23.
-minimumReleaseAgeExclude:
-  - vitest
-  - "@vitest/*"
-# Old releases published before the maintainer enabled provenance; pinned exact versions, reviewed 2026-10-22.
-trustPolicyExclude:
-  - "semver@6.3.1"
+  # Security fixes (2026-12-24, nightly osv-scanner): force patched transitive versions. Review when the direct
+  # dependents ship releases that already require them; remove after 2027-02-28 if no longer needed.
+  cross-spawn: ^7.1.2
+  "semver@>=7.0.0 <7.8.6": ^7.8.6
+  "semver@>=6.0.0 <6.3.2": ^6.3.2

@@ -3,6 +3,22 @@ All notable changes to this project are documented here (Keep a Changelog, semve
 
 ## [Unreleased] - staging deployment hardening
 
+### Security (2026-12-24, nightly osv-scanner failures)
+- Dependencies raised to patched, mature releases (all older than `minimumReleaseAge`): `vite` ^6.4.6 (web), `zod` ^4.6.7,
+  `fastify-type-provider-zod` ^5.1.0 and `@fastify/static` ^10.1.12 (api), `@typescript-eslint/*` ^8.76.0 (root).
+- `pnpm-workspace.yaml` overrides force patched transitive versions: `cross-spawn` ^7.1.2, `semver` 7.x ^7.8.6 and
+  `semver` 6.x ^6.3.2. No trust or release-age exception was added; two expired ones were removed (`semver@6.3.1` in
+  `trustPolicyExclude`, no longer in the lockfile, and the vitest `minimumReleaseAgeExclude` due on 2026-10-23).
+  `eslint-config-prettier` 9.1.2 and `pino` 9.14.0 are deliberately unchanged (pnpm flags their newer releases under
+  `trustPolicy: no-downgrade`).
+- `osv-scanner.toml`: `GHSA-r9w7-75q6-r884` (cron-parser through bullmq 5) ignored until 2027-02-28; the app does not
+  import bullmq or schedule cron jobs, so the parser never receives input.
+- zod 4 removed `.innerType()` on refined objects: `routes/mfa.ts` builds the `/auth/2fa/disable` body from a shared
+  `SecondFactorShape` (same validation: strict object, exactly one of `code` or `recoveryCode`).
+- `docs/openapi.json` regenerated with zod 4 native JSON Schema (documentation only: key order, e-mail `pattern`,
+  safe-integer bounds; non-strict request bodies no longer print `additionalProperties: false`, runtime still strips
+  unknown keys as before).
+
 ### Security
 - `infra/deploy.sh` no longer prints the `create-container-service-deployment` response, which contained every container's
   environment (secrets). Past CI logs of staging deploys may contain secrets (see `docs/secrets.md`).
