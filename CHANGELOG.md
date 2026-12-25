@@ -8,6 +8,14 @@ All notable changes to this project are documented here (Keep a Changelog, semve
   it, so ZAP ran with an empty `-t` and exited 3 every night. The job now runs in the `staging` environment and stops
   with a clear error if the URL is empty or not https.
 
+### Changed (2026-12-25, pinned GitHub Actions)
+- `ci.yml` actions moved to their latest stable release older than 7 days, each pinned by full commit SHA:
+  `actions/checkout` v7.0.1, `pnpm/action-setup` v6.1.1, `actions/setup-node` v7.2.0, `actions/upload-artifact` v7.0.2,
+  `aws-actions/configure-aws-credentials` v6.3.3, `zaproxy/action-baseline` v0.15.0. All run on node24 (the node20
+  deprecation warning goes away). `aquasecurity/trivy-action` v0.36.0 was already the latest release. No input changed:
+  the ones this workflow uses (`fetch-depth`, `node-version`, `cache: pnpm`, `name`, `path`, `role-to-assume`,
+  `aws-region`, `target`) keep their meaning in the new majors.
+
 ### Fixed (2026-12-24, nightly CI failures: osv-scanner, trivy, E2E and a flaky unit test)
 - Dependencies raised to patched, mature releases (all older than `minimumReleaseAge`): `vite` ^6.4.6 (web), `zod` ^4.6.7,
   `fastify-type-provider-zod` ^5.1.0 and `@fastify/static` ^10.1.12 (api), `@typescript-eslint/*` ^8.76.0 (root).

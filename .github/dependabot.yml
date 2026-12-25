@@ -1,14 +1,28 @@
 version: 2
+# Weekly, not monthly: a month of drift let 13 advisories pile up against main before anyone saw them (nightly CI red
+# from 26 Oct to 25 Dec 2026, PR #26). Minor and patch updates arrive as one grouped PR per ecosystem; majors stay
+# separate so each can be reviewed on its own. The 7-day cooldown matches pnpm minimumReleaseAge.
 updates:
   - package-ecosystem: npm
     directory: "/"
-    schedule: { interval: monthly }
-    cooldown: { default-days: 7 } # same 7-day release age as pnpm minimumReleaseAge
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: "Etc/UTC" }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: "/"
-    schedule: { interval: monthly }
-    cooldown: { default-days: 7 } # same 7-day release age as pnpm minimumReleaseAge
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: "Etc/UTC" }
+    cooldown: { default-days: 7 }
+    groups:
+      actions-minor-patch:
+        update-types: [minor, patch]
   - package-ecosystem: docker
     directory: "/infra"
-    schedule: { interval: monthly }
-    cooldown: { default-days: 7 } # same 7-day release age as pnpm minimumReleaseAge
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: "Etc/UTC" }
+    cooldown: { default-days: 7 }
+    ignore:
+      # Stay on the Node 22 LTS line (odd majors such as 25 are never LTS); digest and patch updates of 22 still come.
+      - dependency-name: node
+        update-types: [version-update:semver-major]
