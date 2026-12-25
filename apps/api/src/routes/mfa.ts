@@ -6,11 +6,15 @@ import type { MfaLimiter } from "../lib/login-limiter.js";
 import { AppError } from "../lib/errors.js";
 import { activate, disable, regenerateRecoveryCodes, resetForUser, startEnrollment } from "../services/mfa.service.js";
 
-/** Exactly one second factor: a 6-digit TOTP code or a recovery code. */
-export const SecondFactor = z.object({
+const SecondFactorShape = {
   code: z.string().regex(/^\d{6}$/, "6 digits").optional(),
   recoveryCode: z.string().min(10).max(40).regex(/^[A-Za-z0-9 -]+$/).optional(),
-}).strict().refine((b) => Boolean(b.code) !== Boolean(b.recoveryCode), { message: "send exactly one of code or recoveryCode" });
+};
+const exactlyOneFactor = (b: { code?: string | undefined; recoveryCode?: string | undefined }) => Boolean(b.code) !== Boolean(b.recoveryCode);
+const ONE_FACTOR_MESSAGE = { message: "send exactly one of code or recoveryCode" };
+
+/** Exactly one second factor: a 6-digit TOTP code or a recovery code. */
+export const SecondFactor = z.object(SecondFactorShape).strict().refine(exactlyOneFactor, ONE_FACTOR_MESSAGE);
 
 const STAFF = ["owner", "admin", "operations"] as const;
 const Code = z.object({ code: z.string().regex(/^\d{6}$/, "6 digits") }).strict();
@@ -51,7 +55,7 @@ export async function registerMfaRoutes(app: FastifyInstance, limiter: MfaLimite
 
   r.post("/auth/2fa/disable", {
     preHandler: [requireAuth([...STAFF]), limited],
-    schema: { tags: ["auth", "2fa"], summary: "Disable 2FA with the password and a code or recovery code", description: "409 MFA_REQUIRED for owner, admin and operations while REQUIRE_PRIVILEGED_2FA=true. Revokes the user's other sessions.", body: z.object({ password: z.string().min(8).max(200) }).merge(SecondFactor.innerType()).strict().refine((b) => Boolean(b.code) !== Boolean(b.recoveryCode), { message: "send exactly one of code or recoveryCode" }) },
+    schema: { tags: ["auth", "2fa"], summary: "Disable 2FA with the password and a code or recovery code", description: "409 MFA_REQUIRED for owner, admin and operations while REQUIRE_PRIVILEGED_2FA=true. Revokes the user's other sessions.", body: z.object({ password: z.string().min(8).max(200), ...SecondFactorShape }).strict().refine(exactlyOneFactor, ONE_FACTOR_MESSAGE) },
   }, async (req, reply) => {
     const res = await counted(req.user!.uid, () => disable(req.user!.uid, req.body.password, req.body, meta(req)));
     reissueSession(reply, req.user!, res.sessionVersion);

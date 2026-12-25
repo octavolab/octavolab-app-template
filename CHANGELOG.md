@@ -3,6 +3,35 @@ All notable changes to this project are documented here (Keep a Changelog, semve
 
 ## [Unreleased] - staging deployment hardening
 
+### Fixed (2026-12-24, nightly CI failures: osv-scanner, trivy, E2E and a flaky unit test)
+- Dependencies raised to patched, mature releases (all older than `minimumReleaseAge`): `vite` ^6.4.6 (web), `zod` ^4.6.7,
+  `fastify-type-provider-zod` ^5.1.0 and `@fastify/static` ^10.1.12 (api), `@typescript-eslint/*` ^8.76.0 (root).
+- `pnpm-workspace.yaml` overrides force patched transitive versions: `cross-spawn` ^7.1.2, `semver` 7.x ^7.8.6 and
+  `semver` 6.x ^6.3.2. No trust or release-age exception was added; two expired ones were removed (`semver@6.3.1` in
+  `trustPolicyExclude`, no longer in the lockfile, and the vitest `minimumReleaseAgeExclude` due on 2026-10-23).
+  `eslint-config-prettier` 9.1.2 and `pino` 9.14.0 are deliberately unchanged (pnpm flags their newer releases under
+  `trustPolicy: no-downgrade`).
+- `osv-scanner.toml`: `GHSA-r9w7-75q6-r884` (cron-parser through bullmq 5) ignored until 2027-02-28; the app does not
+  import bullmq or schedule cron jobs, so the parser never receives input.
+- zod 4 removed `.innerType()` on refined objects: `routes/mfa.ts` builds the `/auth/2fa/disable` body from a shared
+  `SecondFactorShape` (same validation: strict object, exactly one of `code` or `recoveryCode`).
+- Image: trivy failed the PR on 9 HIGH findings in busybox 1.37.0-r31 of the 2026-10-22 base digest (CVE-2026-124747,
+  CVE-2026-140044, CVE-2026-38754). Both `FROM` lines now pin `node:22-alpine` to its current digest (Node 22.24.0,
+  Alpine 3.25, published 2026-12-16, older than the 7-day cooldown). That base still ships busybox 1.38.0-r9 with
+  CVE-2026-124747, so the runtime stage also upgrades `busybox`, `busybox-binsh` and `ssl_client` from the Alpine
+  repository with a `>=1.38.0-r12` floor; to be removed when the pinned base carries the fix.
+- E2E runs with one Playwright worker (CI and local): on the ubuntu-26.04 runner Playwright started 2 workers and the shared
+  seeded accounts collided (sign-out revokes every session of the user: 401 during checkout, then the login rate limit).
+- Secret strength check: the `xxxx` placeholder fragment matched case-insensitively inside correctly generated base64
+  secrets (about 1 in 17,000), so production could refuse a good `SESSION_SECRET` at boot and the unit test that draws
+  2,000 random secrets failed in about 11 % of runs (it failed `quality` in run 51574804553). The filler rule is now
+  eight `x` in a row; regression test added.
+- zod 4 words validation errors differently: the `message` text of 400 responses changes (status and error code do not;
+  the web app maps errors by status).
+- `docs/openapi.json` regenerated with zod 4 native JSON Schema (documentation only: key order, e-mail `pattern`,
+  safe-integer bounds; non-strict request bodies no longer print `additionalProperties: false`, runtime still strips
+  unknown keys as before).
+
 ### Security
 - `infra/deploy.sh` no longer prints the `create-container-service-deployment` response, which contained every container's
   environment (secrets). Past CI logs of staging deploys may contain secrets (see `docs/secrets.md`).

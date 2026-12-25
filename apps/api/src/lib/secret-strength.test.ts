@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { randomBytes } from "node:crypto";
-import { shannonBitsPerChar, isRepeatedPattern, weakSessionSecretReason, weakMasterKeyReason, weakDatabaseUrlReason } from "./secret-strength.js";
+import { looksLikePlaceholder, shannonBitsPerChar, isRepeatedPattern, weakSessionSecretReason, weakMasterKeyReason, weakDatabaseUrlReason } from "./secret-strength.js";
 
 describe("secret strength", () => {
   it("shannonBitsPerChar", () => {
@@ -18,6 +18,14 @@ describe("secret strength", () => {
       expect(weakSessionSecretReason(randomBytes(32).toString("hex"))).toBeNull();
       expect(weakMasterKeyReason(randomBytes(32))).toBeNull();
     }
+  });
+  it("a random secret that happens to contain xXxX is accepted; real x filler is still a placeholder", () => {
+    // Regression (CI run 51574804553): "xxxx" matched case-insensitively inside random base64 and refused a good secret.
+    const random = randomBytes(48).toString("base64").replace(/x/gi, "Q");
+    expect(weakSessionSecretReason(`${random.slice(0, 30)}xXxX${random.slice(34)}`)).toBeNull();
+    expect(weakSessionSecretReason(`${random.slice(0, 30)}xxxxXXXX${random.slice(38)}`)).toMatch(/placeholder/);
+    expect([looksLikePlaceholder("xxxxxxxx"), looksLikePlaceholder("xxxxxxx"), looksLikePlaceholder("xXxXabcd"), looksLikePlaceholder("My-Password-1")]).toEqual([true, false, false, true]);
+    expect(weakDatabaseUrlReason("postgresql://app:xxxxxxxxxxxxxxxxxxxxabcdefgh@db.example/app")).toMatch(/placeholder/);
   });
   it("rejects short, placeholder, repetitive and low-entropy session secrets", () => {
     expect(weakSessionSecretReason("short")).toMatch(/at least 32/);
