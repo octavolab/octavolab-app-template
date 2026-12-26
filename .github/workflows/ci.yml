@@ -174,6 +174,18 @@ jobs:
     if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
     permissions: { contents: read, issues: write }
+    # STAGING_URL is a variable of the `staging` environment (deploy-staging reads it there). Without the environment
+    # the expression is empty and ZAP ran `zap-baseline.py -t -J ...`: "Target must start with 'http://' or 'https://'"
+    # (nightly run 51558025907). The job has no id-token permission, so it cannot assume the deploy role.
+    environment: staging
     steps:
+      - name: Target is set
+        env:
+          TARGET: ${{ vars.STAGING_URL }}
+        run: |
+          case "$TARGET" in
+            https://*) echo "ZAP target: $TARGET" ;;
+            *) echo "::error::vars.STAGING_URL is empty or not https in the staging environment; ZAP has no target"; exit 1 ;;
+          esac
       - uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
         with: { target: "${{ vars.STAGING_URL }}" }

@@ -3,6 +3,11 @@ All notable changes to this project are documented here (Keep a Changelog, semve
 
 ## [Unreleased] - staging deployment hardening
 
+### Fixed (2026-12-25, zap-nightly)
+- `zap-nightly` never had a target: `vars.STAGING_URL` belongs to the `staging` environment and the job did not declare
+  it, so ZAP ran with an empty `-t` and exited 3 every night. The job now runs in the `staging` environment and stops
+  with a clear error if the URL is empty or not https.
+
 ### Changed (2026-12-25, pinned GitHub Actions)
 - `ci.yml` actions moved to their latest stable release older than 7 days, each pinned by full commit SHA:
   `actions/checkout` v7.0.1, `pnpm/action-setup` v6.1.1, `actions/setup-node` v7.2.0, `actions/upload-artifact` v7.0.2,
