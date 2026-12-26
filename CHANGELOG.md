@@ -3,6 +3,13 @@ All notable changes to this project are documented here (Keep a Changelog, semve
 
 ## [Unreleased] - staging deployment hardening
 
+### Changed (2026-12-26, E2E accounts per viewport)
+- E2E: each viewport (390, 768, 1024, 1440) signs in with its own seeded customer and staff (admin) account,
+  `e2e-customer-<width>@example.com` and `e2e-staff-<width>@example.com`, created by the seed only with
+  `SEED_E2E_ACCOUNTS=1` (refused when `NODE_ENV=production`). Each project also reaches the API as its own client
+  address (TEST-NET-3 in `X-Forwarded-For`, one trusted proxy hop), so the global and login rate limits count per
+  viewport. The four projects run in parallel again (4 workers in CI) instead of the single worker set on 2026-12-24.
+
 ### Fixed (2026-12-25, zap-nightly)
 - `zap-nightly` never had a target: `vars.STAGING_URL` belongs to the `staging` environment and the job did not declare
   it, so ZAP ran with an empty `-t` and exited 3 every night. The job now runs in the `staging` environment and stops
