@@ -12,6 +12,8 @@ All notable changes to this project are documented here (Keep a Changelog, semve
 - Each project reaches the API as its own client address (TEST-NET-3 in `X-Forwarded-For`; locally and in CI the only
   hop is the Vite proxy), so the global and login rate limits count per viewport. No limit was changed. Against a
   deployed URL the four projects count as one client: run with `--workers=1`.
+- E2E runs with `prefers-reduced-motion` (the app then cuts transitions to 0.01 ms), so axe measures settled colours:
+  the 2FA screen failed `color-contrast` on the first try now and then at 390 px. An axe failure now names the element.
 - A failed seeded login now fails the test with the missing setup named, instead of a timeout on the next screen.
 
 ### Removed (2026-12-26, unused bullmq)

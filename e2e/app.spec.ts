@@ -38,7 +38,8 @@ test.use({ locale: "en-US" });
 async function expectAccessible(page: Page, where: string) {
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   const blocking = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-  expect(blocking.map((v) => `${where}: ${v.id} (${v.nodes.length})`)).toEqual([]);
+  // Each failing element is named (selector), so a contrast failure says where it is.
+  expect(blocking.map((v) => `${where}: ${v.id} (${v.nodes.length}) ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   expect(overflow, `${where}: horizontal overflow`).toBe(false);
 }
