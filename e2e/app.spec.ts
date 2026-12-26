@@ -5,9 +5,10 @@ import AxeBuilder from "@axe-core/playwright";
  * Full customer and staff flows against the real API with a seeded database (CI: INTEGRATIONS_MODE=fake), at every
  * width in playwright.config.ts (390, 768, 1024, 1440), with axe on each screen.
  *
- * Accounts come from the seed (packages/db/prisma/seed.ts, SEED_E2E_ACCOUNTS=1): each viewport has its own customer and
- * staff user, e2e-customer-<width>@example.com and e2e-staff-<width>@example.com, so the projects can run in parallel
- * (sign-out revokes every session of a user). Passwords are never committed: CI passes them as env vars.
+ * Accounts come from the seed (packages/db/prisma/seed.ts): every viewport has its own customer and staff user, so the
+ * projects can run in parallel (sign-out revokes every session of a user). 1440 uses the demo accounts, which keeps the
+ * owner role under test; 390, 768 and 1024 use the e2e-* accounts the seed creates with SEED_E2E_ACCOUNTS=1 (admin role
+ * for staff). Passwords are never committed: CI passes them as env vars.
  *   Customer password: E2E_CUSTOMER_PASSWORD (default SEED_CUSTOMER_PASSWORD)
  *   Staff password:    E2E_STAFF_PASSWORD (default SEED_ADMIN_PASSWORD)
  * E2E_CUSTOMER_EMAIL / E2E_STAFF_EMAIL point every project at one shared account instead: then run with --workers=1.
@@ -15,13 +16,21 @@ import AxeBuilder from "@axe-core/playwright";
  * Login allows 5 attempts per minute per (email, IP): one sign-in per test and two retries stay under it.
  */
 type Account = { email: string; password: string };
+const ACCOUNTS: Record<number, { customer: string; staff: string }> = {
+  390: { customer: "e2e-customer-390@example.com", staff: "e2e-staff-390@example.com" },
+  768: { customer: "e2e-customer-768@example.com", staff: "e2e-staff-768@example.com" },
+  1024: { customer: "e2e-customer-1024@example.com", staff: "e2e-staff-1024@example.com" },
+  1440: { customer: "customer@example.com", staff: "admin@example.com" },
+};
 function account(page: Page, kind: "customer" | "staff"): Account {
-  const width = page.viewportSize()?.width;
+  const width = page.viewportSize()?.width ?? 0;
+  const own = ACCOUNTS[width];
+  expect(own, `no seeded accounts for viewport width ${width}: add it to ACCOUNTS here and to the seed`).toBeDefined();
   const shared = kind === "customer" ? process.env.E2E_CUSTOMER_EMAIL : process.env.E2E_STAFF_EMAIL;
   const password = kind === "customer"
-    ? process.env.E2E_CUSTOMER_PASSWORD ?? process.env.SEED_CUSTOMER_PASSWORD ?? ""
-    : process.env.E2E_STAFF_PASSWORD ?? process.env.SEED_ADMIN_PASSWORD ?? "";
-  return { email: shared ?? `e2e-${kind}-${width}@example.com`, password };
+    ? process.env.E2E_CUSTOMER_PASSWORD || process.env.SEED_CUSTOMER_PASSWORD || ""
+    : process.env.E2E_STAFF_PASSWORD || process.env.SEED_ADMIN_PASSWORD || "";
+  return { email: shared || own![kind], password };
 }
 
 test.use({ locale: "en-US" });
@@ -40,7 +49,9 @@ async function signIn(page: Page, who: Account) {
   await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
   await page.getByLabel("Email").fill(who.email);
   await page.getByLabel("Password", { exact: true }).fill(who.password);
+  const login = page.waitForResponse((r) => r.url().endsWith("/api/v1/auth/login") && r.request().method() === "POST");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  expect((await login).status(), `login as ${who.email} failed: seed with SEED_E2E_ACCOUNTS=1, SEED_ADMIN_PASSWORD and SEED_CUSTOMER_PASSWORD, and pass the same passwords to this run`).toBe(200);
 }
 
 test("login screen: language switch, validation state and accessibility", async ({ page }) => {

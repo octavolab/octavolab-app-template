@@ -10,14 +10,20 @@ async function main() {
     await prisma.user.upsert({ where: { email: "customer@example.com" }, update: {},
       create: { email: "customer@example.com", passwordHash: await argon2.hash(process.env.SEED_CUSTOMER_PASSWORD), role: "customer", tenantId: tenant.id } });
   }
-  // E2E accounts: one customer and one staff user (admin) per Playwright viewport, so the four projects never share a
-  // session and can run in parallel (sign-out revokes every session of the user). Only with SEED_E2E_ACCOUNTS=1, never
-  // in production; passwords are the two SEED_* values of this run. Keep the widths in sync with playwright.config.ts.
+  // E2E accounts for the viewports that do not use the two demo accounts above (e2e/app.spec.ts): one customer and one
+  // staff user (admin) per width, so the Playwright projects never share a session and can run in parallel (sign-out
+  // revokes every session of the user). Only with SEED_E2E_ACCOUNTS=1, and only against a database on this machine:
+  // refused when NODE_ENV=production or when DATABASE_URL points anywhere but localhost, so a laptop holding a staging
+  // URL cannot create them there. No deploy script runs the seed. Passwords are the two SEED_* values of this run.
+  // Keep the widths in sync with ACCOUNTS in e2e/app.spec.ts.
   if (process.env.SEED_E2E_ACCOUNTS === "1") {
-    if (process.env.NODE_ENV === "production") throw new Error("SEED_E2E_ACCOUNTS is for CI and local E2E only");
+    const dbHost = new URL(process.env.DATABASE_URL ?? "postgresql://unset").hostname;
+    if (process.env.NODE_ENV === "production" || !["localhost", "127.0.0.1", "[::1]"].includes(dbHost)) {
+      throw new Error("SEED_E2E_ACCOUNTS is for CI and local E2E only (local database, NODE_ENV not production)");
+    }
     if (!process.env.SEED_CUSTOMER_PASSWORD) throw new Error("SEED_E2E_ACCOUNTS needs SEED_CUSTOMER_PASSWORD");
     const hashes = { customer: await argon2.hash(process.env.SEED_CUSTOMER_PASSWORD), staff: await argon2.hash(process.env.SEED_ADMIN_PASSWORD!) };
-    for (const width of [390, 768, 1024, 1440]) {
+    for (const width of [390, 768, 1024]) {
       for (const [kind, role] of [["customer", "customer"], ["staff", "admin"]] as const) {
         const email = `e2e-${kind}-${width}@example.com`;
         await prisma.user.upsert({ where: { email }, update: {}, create: { email, passwordHash: hashes[kind], role, tenantId: tenant.id } });

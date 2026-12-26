@@ -1,9 +1,11 @@
 import { defineConfig, devices } from "@playwright/test";
 /**
- * Each project is a different client: an address from TEST-NET-3 (RFC 5737) in X-Forwarded-For. The API trusts one proxy
- * hop (the Vite proxy here, the Lightsail endpoint in staging), so its limits count each viewport separately: 100
- * requests per minute per address and 5 logins per minute per (email, address). On one address the four projects
- * together make about 100 API requests in under a minute and would trip the global limit.
+ * Each project is a different client: an address from TEST-NET-3 (RFC 5737) in X-Forwarded-For. Locally and in CI the
+ * only hop is the Vite proxy, which the API trusts (one hop), so its limits count each viewport separately: 100 requests
+ * per minute per address and 5 logins per minute per (email, address). Measured in CI (run 51932500558): 26 API requests
+ * per project, 104 in 17 s for the four, which on a single address is over the 100 per minute limit.
+ * Not verified against staging: a real proxy in front replaces or appends the address, the four projects count as one
+ * client there, and a run against a deployed URL needs --workers=1.
  */
 const client = (host: number) => ({ extraHTTPHeaders: { "x-forwarded-for": `203.0.113.${host}` } });
 

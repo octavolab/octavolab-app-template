@@ -4,11 +4,15 @@ All notable changes to this project are documented here (Keep a Changelog, semve
 ## [Unreleased] - staging deployment hardening
 
 ### Changed (2026-12-26, E2E accounts per viewport)
-- E2E: each viewport (390, 768, 1024, 1440) signs in with its own seeded customer and staff (admin) account,
-  `e2e-customer-<width>@example.com` and `e2e-staff-<width>@example.com`, created by the seed only with
-  `SEED_E2E_ACCOUNTS=1` (refused when `NODE_ENV=production`). Each project also reaches the API as its own client
-  address (TEST-NET-3 in `X-Forwarded-For`, one trusted proxy hop), so the global and login rate limits count per
-  viewport. The four projects run in parallel again (4 workers in CI) instead of the single worker set on 2026-12-24.
+- E2E: each viewport signs in with its own seeded customer and staff account, so the four projects run in parallel
+  again (4 workers in CI) instead of the single worker set on 2026-12-24. 1440 keeps the demo accounts
+  (`customer@example.com` and the owner `admin@example.com`); 390, 768 and 1024 use `e2e-customer-<width>@example.com`
+  and `e2e-staff-<width>@example.com` (admin role), which the seed creates only with `SEED_E2E_ACCOUNTS=1`, against a
+  local database and never with `NODE_ENV=production`. The owner role is therefore exercised at 1440 only.
+- Each project reaches the API as its own client address (TEST-NET-3 in `X-Forwarded-For`; locally and in CI the only
+  hop is the Vite proxy), so the global and login rate limits count per viewport. No limit was changed. Against a
+  deployed URL the four projects count as one client: run with `--workers=1`.
+- A failed seeded login now fails the test with the missing setup named, instead of a timeout on the next screen.
 
 ### Removed (2026-12-26, unused bullmq)
 - `bullmq` removed from `apps/api`: no file imported it (`ioredis` is used and stays). With it go `cron-parser` and
