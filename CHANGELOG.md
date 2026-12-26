@@ -12,8 +12,12 @@ All notable changes to this project are documented here (Keep a Changelog, semve
 - Each project reaches the API as its own client address (TEST-NET-3 in `X-Forwarded-For`; locally and in CI the only
   hop is the Vite proxy), so the global and login rate limits count per viewport. No limit was changed. Against a
   deployed URL the four projects count as one client: run with `--workers=1`.
-- E2E runs with `prefers-reduced-motion` (the app then cuts transitions to 0.01 ms), so axe measures settled colours:
-  the 2FA screen failed `color-contrast` on the first try now and then at 390 px. An axe failure now names the element.
+- E2E runs with `prefers-reduced-motion` (the app then cuts transitions to 0.01 ms). This addresses the suspected
+  cause of an intermittent `color-contrast` failure on the 2FA screen at 390 px; the element was never identified and
+  the failure could not be reproduced locally, so it stays an open item in `docs/learnings.md`. An axe failure now
+  names the element, and CI prints a warning on the run page whenever Playwright reports a flaky test.
+- CI asserts, by the guard's own message, that the seed refuses the E2E accounts with `NODE_ENV=production` and with a
+  database that is not on localhost.
 - A failed seeded login now fails the test with the missing setup named, instead of a timeout on the next screen.
 
 ### Removed (2026-12-26, unused bullmq)

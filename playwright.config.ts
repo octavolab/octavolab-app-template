@@ -20,9 +20,9 @@ export default defineConfig({
   workers: process.env.CI ? 4 : undefined,
   retries: process.env.CI ? 2 : 0,
   reporter: [["list"], ["html", { open: "never" }]],
-  // reducedMotion: styles.css cuts transitions to 0.01 ms under prefers-reduced-motion, so axe measures the settled
-  // colours. Without it the 2FA screen failed `color-contrast` on the first try now and then at 390 px (runs
-  // 51558025907 and 51933831195): most likely the nav link sampled halfway through its `transition-colors`.
+  // reducedMotion: styles.css cuts transitions to 0.01 ms under prefers-reduced-motion, so axe never samples a colour
+  // halfway through a transition. Suspected, not proven, cause of the `color-contrast` failure the 2FA screen showed on
+  // the first try at 390 px in CI (runs 51558025907 and 51933831195); see the open item in docs/learnings.md.
   use: { baseURL: process.env.E2E_BASE_URL ?? "http://localhost:5173", trace: "on-first-retry", contextOptions: { reducedMotion: "reduce" } },
   projects: [
     { name: "mobile-390", use: { ...devices["iPhone 12"], viewport: { width: 390, height: 844 }, ...client(39) } },
