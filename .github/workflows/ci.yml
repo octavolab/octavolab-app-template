@@ -67,7 +67,11 @@ jobs:
         run: |
           # Seed and 2FA key for this run only: random values, never committed (gitleaks stays clean).
           export SEED_ADMIN_PASSWORD="$(openssl rand -base64 24)" SEED_CUSTOMER_PASSWORD="$(openssl rand -base64 24)" TOTP_ENC_KEY="$(openssl rand -base64 32)"
+          # The E2E accounts must be refused outside a local test database: assert both refusals before the real seed.
+          if SEED_E2E_ACCOUNTS=1 NODE_ENV=production pnpm db:seed >/dev/null 2>&1; then echo "::error::seed created E2E accounts with NODE_ENV=production"; exit 1; fi
+          if SEED_E2E_ACCOUNTS=1 DATABASE_URL="postgresql://app:app@db.staging.invalid:5432/app" pnpm db:seed >/dev/null 2>&1; then echo "::error::seed accepted E2E accounts for a remote database"; exit 1; fi
           SEED_E2E_ACCOUNTS=1 pnpm db:seed
+          [ "$(psql "$DATABASE_URL" -Atc "select count(*) from \"User\" where email like 'e2e-%'")" = 6 ] || { echo "::error::expected 6 E2E accounts after the seed"; exit 1; }
           pnpm --filter api start & pnpm --filter web preview --port 5173 --strictPort &
           ready() { curl -fsS --max-time 2 localhost:3000/api/health >/dev/null && curl -fsS --max-time 2 localhost:5173 >/dev/null; }
           for i in $(seq 1 60); do ready && break; sleep 1; done

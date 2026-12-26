@@ -2,6 +2,15 @@ import { PrismaClient } from "@prisma/client";
 import argon2 from "argon2";
 const prisma = new PrismaClient();
 async function main() {
+  // Checked before anything is written (CI asserts both refusals, see the E2E step in ci.yml).
+  const e2eAccounts = process.env.SEED_E2E_ACCOUNTS === "1";
+  if (e2eAccounts) {
+    const dbHost = new URL(process.env.DATABASE_URL ?? "postgresql://unset").hostname;
+    if (process.env.NODE_ENV === "production" || !["localhost", "127.0.0.1", "[::1]"].includes(dbHost)) {
+      throw new Error("SEED_E2E_ACCOUNTS is for CI and local E2E only (database on localhost, NODE_ENV not production)");
+    }
+    if (!process.env.SEED_CUSTOMER_PASSWORD) throw new Error("SEED_E2E_ACCOUNTS needs SEED_CUSTOMER_PASSWORD");
+  }
   const tenant = await prisma.tenant.upsert({ where: { id: "demo" }, update: {}, create: { id: "demo", name: "Demo tenant" } });
   await prisma.user.upsert({ where: { email: "admin@example.com" }, update: {},
     create: { email: "admin@example.com", passwordHash: await argon2.hash(process.env.SEED_ADMIN_PASSWORD || (() => { throw new Error("set SEED_ADMIN_PASSWORD"); })()), role: "owner", tenantId: tenant.id } });
@@ -16,13 +25,8 @@ async function main() {
   // refused when NODE_ENV=production or when DATABASE_URL points anywhere but localhost, so a laptop holding a staging
   // URL cannot create them there. No deploy script runs the seed. Passwords are the two SEED_* values of this run.
   // Keep the widths in sync with ACCOUNTS in e2e/app.spec.ts.
-  if (process.env.SEED_E2E_ACCOUNTS === "1") {
-    const dbHost = new URL(process.env.DATABASE_URL ?? "postgresql://unset").hostname;
-    if (process.env.NODE_ENV === "production" || !["localhost", "127.0.0.1", "[::1]"].includes(dbHost)) {
-      throw new Error("SEED_E2E_ACCOUNTS is for CI and local E2E only (local database, NODE_ENV not production)");
-    }
-    if (!process.env.SEED_CUSTOMER_PASSWORD) throw new Error("SEED_E2E_ACCOUNTS needs SEED_CUSTOMER_PASSWORD");
-    const hashes = { customer: await argon2.hash(process.env.SEED_CUSTOMER_PASSWORD), staff: await argon2.hash(process.env.SEED_ADMIN_PASSWORD!) };
+  if (e2eAccounts) {
+    const hashes = { customer: await argon2.hash(process.env.SEED_CUSTOMER_PASSWORD!), staff: await argon2.hash(process.env.SEED_ADMIN_PASSWORD!) };
     for (const width of [390, 768, 1024]) {
       for (const [kind, role] of [["customer", "customer"], ["staff", "admin"]] as const) {
         const email = `e2e-${kind}-${width}@example.com`;
