@@ -5,32 +5,54 @@ import AxeBuilder from "@axe-core/playwright";
  * Full customer and staff flows against the real API with a seeded database (CI: INTEGRATIONS_MODE=fake), at every
  * width in playwright.config.ts (390, 768, 1024, 1440), with axe on each screen.
  *
- * Accounts come from the seed (packages/db/prisma/seed.ts). Passwords are never committed: CI passes them as env vars.
- *   Customer: E2E_CUSTOMER_EMAIL (default customer@example.com), E2E_CUSTOMER_PASSWORD (default SEED_CUSTOMER_PASSWORD)
- *   Staff:    E2E_STAFF_EMAIL (default admin@example.com),       E2E_STAFF_PASSWORD (default SEED_ADMIN_PASSWORD)
+ * Accounts come from the seed (packages/db/prisma/seed.ts): every viewport has its own customer and staff user, so the
+ * projects can run in parallel (sign-out revokes every session of a user). 1440 uses the demo accounts, which keeps the
+ * owner role under test; 390, 768 and 1024 use the e2e-* accounts the seed creates with SEED_E2E_ACCOUNTS=1 (admin role
+ * for staff). Passwords are never committed: CI passes them as env vars.
+ *   Customer password: E2E_CUSTOMER_PASSWORD (default SEED_CUSTOMER_PASSWORD)
+ *   Staff password:    E2E_STAFF_PASSWORD (default SEED_ADMIN_PASSWORD)
+ * E2E_CUSTOMER_EMAIL / E2E_STAFF_EMAIL point every project at one shared account instead: then run with --workers=1.
  * The staff test needs TOTP_ENC_KEY on the API (otherwise 2FA enrollment answers 503 MFA_NOT_CONFIGURED).
- * Login allows 5 attempts per minute per (email, IP): each project signs in once per role, so 4 projects stay under it.
+ * Login allows 5 attempts per minute per (email, IP): one sign-in per test and two retries stay under it.
  */
-const customer = { email: process.env.E2E_CUSTOMER_EMAIL ?? "customer@example.com", password: process.env.E2E_CUSTOMER_PASSWORD ?? process.env.SEED_CUSTOMER_PASSWORD ?? "" };
-const staff = { email: process.env.E2E_STAFF_EMAIL ?? "admin@example.com", password: process.env.E2E_STAFF_PASSWORD ?? process.env.SEED_ADMIN_PASSWORD ?? "" };
+type Account = { email: string; password: string };
+const ACCOUNTS: Record<number, { customer: string; staff: string }> = {
+  390: { customer: "e2e-customer-390@example.com", staff: "e2e-staff-390@example.com" },
+  768: { customer: "e2e-customer-768@example.com", staff: "e2e-staff-768@example.com" },
+  1024: { customer: "e2e-customer-1024@example.com", staff: "e2e-staff-1024@example.com" },
+  1440: { customer: "customer@example.com", staff: "admin@example.com" },
+};
+function account(page: Page, kind: "customer" | "staff"): Account {
+  const width = page.viewportSize()?.width ?? 0;
+  const own = ACCOUNTS[width];
+  expect(own, `no seeded accounts for viewport width ${width}: add it to ACCOUNTS here and to the seed`).toBeDefined();
+  const shared = kind === "customer" ? process.env.E2E_CUSTOMER_EMAIL : process.env.E2E_STAFF_EMAIL;
+  const password = kind === "customer"
+    ? process.env.E2E_CUSTOMER_PASSWORD || process.env.SEED_CUSTOMER_PASSWORD || ""
+    : process.env.E2E_STAFF_PASSWORD || process.env.SEED_ADMIN_PASSWORD || "";
+  return { email: shared || own![kind], password };
+}
 
 test.use({ locale: "en-US" });
 
 async function expectAccessible(page: Page, where: string) {
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   const blocking = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-  expect(blocking.map((v) => `${where}: ${v.id} (${v.nodes.length})`)).toEqual([]);
+  // Each failing element is named (selector), so a contrast failure says where it is.
+  expect(blocking.map((v) => `${where}: ${v.id} (${v.nodes.length}) ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   expect(overflow, `${where}: horizontal overflow`).toBe(false);
 }
 
-async function signIn(page: Page, who: { email: string; password: string }) {
+async function signIn(page: Page, who: Account) {
   expect(who.password, `password for ${who.email} missing: set the E2E_* / SEED_* env vars (see the header of this file)`).not.toBe("");
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
   await page.getByLabel("Email").fill(who.email);
   await page.getByLabel("Password", { exact: true }).fill(who.password);
+  const login = page.waitForResponse((r) => r.url().endsWith("/api/v1/auth/login") && r.request().method() === "POST");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  expect((await login).status(), `login as ${who.email} failed: seed with SEED_E2E_ACCOUNTS=1, SEED_ADMIN_PASSWORD and SEED_CUSTOMER_PASSWORD, and pass the same passwords to this run`).toBe(200);
 }
 
 test("login screen: language switch, validation state and accessibility", async ({ page }) => {
@@ -53,7 +75,7 @@ test("wrong password shows a clear error", async ({ page }) => {
 });
 
 test("customer: login, catalog, cart, checkout (demo payment), order in My orders", async ({ page }) => {
-  await signIn(page, customer);
+  await signIn(page, account(page, "customer"));
 
   // Catalog from GET /api/v1/products with prices formatted from minor units.
   await expect(page.getByRole("heading", { level: 1, name: "Catalog" })).toBeVisible();
@@ -106,8 +128,8 @@ test("customer: login, catalog, cart, checkout (demo payment), order in My order
 });
 
 test("staff: products list and 2FA enrollment shows the QR and the confirm step", async ({ page }) => {
-  await signIn(page, staff);
-  // Owners land on Products, or on Security when REQUIRE_PRIVILEGED_2FA forces enrollment first.
+  await signIn(page, account(page, "staff"));
+  // Staff land on Products, or on Security when REQUIRE_PRIVILEGED_2FA forces enrollment first.
   const h1 = page.getByRole("heading", { level: 1 });
   await expect(h1).toHaveText(/^(Products|Two-step verification)$/);
   if ((await h1.textContent()) === "Products") {

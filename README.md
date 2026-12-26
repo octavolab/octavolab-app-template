@@ -22,6 +22,8 @@ cp .env.example .env            # read by the API (node --env-file) and the db s
 docker compose up -d            # postgres :5432 + redis :6379
 pnpm db:generate                # Prisma client (downloads the Prisma engines on first run)
 pnpm db:migrate && pnpm db:seed # applies packages/db/prisma/migrations; seed needs SEED_ADMIN_PASSWORD in .env
+# for `pnpm e2e` also set SEED_CUSTOMER_PASSWORD and SEED_E2E_ACCOUNTS=1 in .env before seeding (accounts per viewport);
+# the seed creates them only when DATABASE_URL points at localhost (not a Docker service name such as `postgres`)
 pnpm dev                        # api :3000 (src, watch), web :5173 (proxies /api to :3000)
 pnpm --filter api dev:worker    # optional, second terminal: outbox worker
 ```
