@@ -16,7 +16,6 @@ onlyBuiltDependencies:
   - prisma
   - argon2
   - esbuild
-  - msgpackr-extract
 # rollup publishes often; its platform binaries are exact optional deps, so pnpm cannot fall back
 # to an older mature version by itself. Pin to a release older than minimumReleaseAge; Dependabot bumps it.
 overrides:
