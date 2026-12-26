@@ -10,6 +10,12 @@ All notable changes to this project are documented here (Keep a Changelog, semve
   address (TEST-NET-3 in `X-Forwarded-For`, one trusted proxy hop), so the global and login rate limits count per
   viewport. The four projects run in parallel again (4 workers in CI) instead of the single worker set on 2026-12-24.
 
+### Removed (2026-12-26, unused bullmq)
+- `bullmq` removed from `apps/api`: no file imported it (`ioredis` is used and stays). With it go `cron-parser` and
+  the rest of its tree (123 lockfile lines), so `osv-scanner.toml` is deleted: the `GHSA-r9w7-75q6-r884` ignore has
+  nothing left to ignore and `pnpm audit` reports no known vulnerabilities. `msgpackr-extract` leaves
+  `onlyBuiltDependencies` (it was only a bullmq dependency). BullMQ stays on the roadmap and returns with the first queue.
+
 ### Fixed (2026-12-25, zap-nightly)
 - `zap-nightly` never had a target: `vars.STAGING_URL` belongs to the `staging` environment and the job did not declare
   it, so ZAP ran with an empty `-t` and exited 3 every night. The job now runs in the `staging` environment and stops
