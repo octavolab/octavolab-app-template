@@ -198,6 +198,12 @@ describe("sessions: server-side revocation, audit and security logs", () => {
     expect(csp).toContain("script-src 'self' https://js.stripe.com");
     expect(csp).toContain("connect-src 'self' https://api.stripe.com");
     expect(csp).toContain("frame-ancestors 'none'");
+    // No wildcard source and no inline styles (ZAP baseline 10055); unused browser features off; API answers never cached.
+    expect(csp).toContain("style-src 'self';");
+    expect(csp).toContain("font-src 'self';");
+    expect(csp).not.toMatch(/ https:[;\s]| https:$|unsafe-inline/);
+    expect(String(me.headers["permissions-policy"])).toContain("camera=()");
+    expect(me.headers["cache-control"]).toBe("no-store");
     const out = await app.inject({ method: "POST", url: "/api/v1/auth/logout", headers: { cookie: c } });
     expect(out.statusCode).toBe(200);
     const replay = await app.inject({ method: "GET", url: "/api/v1/auth/me", headers: { cookie: c } });
