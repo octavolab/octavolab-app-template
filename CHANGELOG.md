@@ -11,6 +11,11 @@ All notable changes to this project are documented here (Keep a Changelog, semve
 - Caching (ZAP 10015 and 10049): every `/api` answer carries `Cache-Control: no-store` unless the route sets its own;
   `index.html` (also the SPA fallback) is `no-cache`; hashed files under `/assets` are `public, max-age=31536000,
   immutable`. Before, everything was `public, max-age=0`.
+- Cache rule fixed after review: a file is immutable only when the first folder below the web root is `assets`
+  (`path.relative(root, file).split(path.sep)[0]`). The earlier check looked for `/assets/` anywhere in the absolute
+  path, so a web root deployed under such a folder would have made `index.html` immutable. `buildApp` takes an
+  optional `webRoot`; new tests cover `/`, a hashed asset, the SPA fallback, a nested `other/assets/` and an unknown
+  API route. README test counts corrected (157 api, 22 web, 27 integration adapters).
 - Not changed: `Cross-Origin-Embedder-Policy` (ZAP 90004) is not sent, because `require-corp` would block the Stripe
   frames; "Modern Web Application" (10109) is informational. Both will keep appearing in the nightly report.
 - CI checks these headers on the real image; a unit test covers the API side.

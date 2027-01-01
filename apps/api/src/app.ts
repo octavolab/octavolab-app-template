@@ -28,7 +28,9 @@ export function requestIdFrom(header: string | string[] | undefined): string {
 /** Browser features the app never uses are switched off for the page and every frame. `payment` is left alone for Stripe. */
 const PERMISSIONS_POLICY = "accelerometer=(), browsing-topics=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), usb=()";
 
-export async function buildApp(opts: { logStream?: { write(line: string): void } } = {}) {
+export async function buildApp(opts: { logStream?: { write(line: string): void }; webRoot?: string } = {}) {
+  // Folder with the built web app. Tests pass their own; the image and `pnpm start` serve apps/web/dist.
+  const webRoot = opts.webRoot ?? path.resolve(process.cwd(), "apps/web/dist");
   const redact = ["req.headers.authorization", "req.headers.cookie", "req.body.password"];
   const app = Fastify({
     // logStream lets tests capture structured logs (security events); production logs to stdout.
@@ -88,11 +90,13 @@ export async function buildApp(opts: { logStream?: { write(line: string): void }
   await app.register(webhookRoutes, { prefix: "/api/v1" });
   // OpenAPI 3 document generated from the zod route schemas; the committed copy is docs/openapi.json (kept in sync by a test).
   if (env.NODE_ENV !== "production") app.get("/api/openapi.json", { schema: { hide: true } }, async () => app.swagger());
-  // Vite puts a content hash in every file under /assets, so those never change: cache them for a year. Everything
-  // else (index.html, also served as the SPA fallback) must be revalidated on each load so a deploy is picked up.
+  // Vite puts a content hash in every file under <root>/assets, so those never change: cache them for a year.
+  // Everything else (index.html, also served as the SPA fallback) must be revalidated on each load so a deploy is picked
+  // up. The test is the first folder below the web root, not "assets" anywhere in the path: a root that itself lives
+  // under some .../assets/... folder, or a nested other/assets/, must not turn index.html or unhashed files immutable.
   await app.register(fastifyStatic, {
-    root: path.resolve(process.cwd(), "apps/web/dist"), wildcard: false, cacheControl: false,
-    setHeaders: (res, filePath) => { res.header("cache-control", filePath.includes(`${path.sep}assets${path.sep}`) ? "public, max-age=31536000, immutable" : "no-cache"); },
+    root: webRoot, wildcard: false, cacheControl: false,
+    setHeaders: (res, filePath) => { res.header("cache-control", path.relative(webRoot, filePath).split(path.sep)[0] === "assets" ? "public, max-age=31536000, immutable" : "no-cache"); },
   });
   app.setNotFoundHandler((req, reply) => req.url.startsWith("/api") ? reply.code(404).send({ code: "NOT_FOUND", message: "route not found", requestId: req.id }) : reply.sendFile("index.html"));
   return app;
