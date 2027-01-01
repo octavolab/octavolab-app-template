@@ -3,6 +3,16 @@ All notable changes to this project are documented here (Keep a Changelog, semve
 
 ## [Unreleased] - staging deployment hardening
 
+### Security (2027-01-01, nightly osv-scanner red since 2026-12-30)
+- Overrides in `pnpm-workspace.yaml` force patched transitive versions: minimatch 11.0.26 (GHSA-p9q2-3w37-w9wr,
+  GHSA-69rp-mmxg-f33g, GHSA-x3pc-7mcg-p4r2), @isaacs/nonrecursive-glob-match 1.1.13 and js-yaml 4.3.3
+  (GHSA-2xrw-5p2q-h55j), all dev only; glob 15.0.14 under @fastify/static (GHSA-ph72-6qx5-m2gq, GHSA-w4g8-mp59-hhc3),
+  which is runtime. @fastify/static asks for glob ^14 and the fixes exist only in glob 15, so the security job now
+  checks on the booted image that `/` and one `/assets/*.js` file answer 200 and that no other glob major is
+  installed. `pnpm audit`: no known vulnerabilities. No entry added to `minimumReleaseAgeExclude` or
+  `trustPolicyExclude`; the PR waited until the fixed versions were 7 days old. Remove the overrides when the
+  parents require the fixed versions.
+
 ### Security (2026-12-27, first ZAP baseline against staging, issue #36: 0 failures, 7 warnings)
 - CSP: `style-src` and `font-src` are now `'self'` only. helmet's defaults allowed any `https:` origin and inline
   styles (ZAP 10055, wildcard directive and `unsafe-inline`). The app ships one CSS file and no web fonts.
