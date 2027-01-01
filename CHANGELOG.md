@@ -13,6 +13,23 @@ All notable changes to this project are documented here (Keep a Changelog, semve
   `trustPolicyExclude`; the PR waited until the fixed versions were 7 days old. Remove the overrides when the
   parents require the fixed versions.
 
+### Security (2026-12-27, first ZAP baseline against staging, issue #36: 0 failures, 7 warnings)
+- CSP: `style-src` and `font-src` are now `'self'` only. helmet's defaults allowed any `https:` origin and inline
+  styles (ZAP 10055, wildcard directive and `unsafe-inline`). The app ships one CSS file and no web fonts.
+- `Permissions-Policy` sent on every response: accelerometer, browsing-topics, camera, geolocation, gyroscope,
+  magnetometer, microphone and usb are off; `payment` is left alone for Stripe (ZAP 10063).
+- Caching (ZAP 10015 and 10049): every `/api` answer carries `Cache-Control: no-store` unless the route sets its own;
+  `index.html` (also the SPA fallback) is `no-cache`; hashed files under `/assets` are `public, max-age=31536000,
+  immutable`. Before, everything was `public, max-age=0`.
+- Cache rule fixed after review: a file is immutable only when the first folder below the web root is `assets`
+  (`path.relative(root, file).split(path.sep)[0]`). The earlier check looked for `/assets/` anywhere in the absolute
+  path, so a web root deployed under such a folder would have made `index.html` immutable. `buildApp` takes an
+  optional `webRoot`; new tests cover `/`, a hashed asset, the SPA fallback, a nested `other/assets/` and an unknown
+  API route. README test counts corrected (157 api, 22 web, 27 integration adapters).
+- Not changed: `Cross-Origin-Embedder-Policy` (ZAP 90004) is not sent, because `require-corp` would block the Stripe
+  frames; "Modern Web Application" (10109) is informational. Both will keep appearing in the nightly report.
+- CI checks these headers on the real image; a unit test covers the API side.
+
 ### Changed (2026-12-26, E2E accounts per viewport)
 - E2E: each viewport signs in with its own seeded customer and staff account, so the four projects run in parallel
   again (4 workers in CI) instead of the single worker set on 2026-12-24. 1440 keeps the demo accounts

@@ -25,7 +25,12 @@ export function requestIdFrom(header: string | string[] | undefined): string {
   return typeof header === "string" && REQUEST_ID_PATTERN.test(header) ? header : randomUUID();
 }
 
-export async function buildApp(opts: { logStream?: { write(line: string): void } } = {}) {
+/** Browser features the app never uses are switched off for the page and every frame. `payment` is left alone for Stripe. */
+const PERMISSIONS_POLICY = "accelerometer=(), browsing-topics=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), usb=()";
+
+export async function buildApp(opts: { logStream?: { write(line: string): void }; webRoot?: string } = {}) {
+  // Folder with the built web app. Tests pass their own; the image and `pnpm start` serve apps/web/dist.
+  const webRoot = opts.webRoot ?? path.resolve(process.cwd(), "apps/web/dist");
   const redact = ["req.headers.authorization", "req.headers.cookie", "req.body.password"];
   const app = Fastify({
     // logStream lets tests capture structured logs (security events); production logs to stdout.
@@ -42,6 +47,9 @@ export async function buildApp(opts: { logStream?: { write(line: string): void }
     scriptSrc: ["'self'", "https://js.stripe.com"],
     frameSrc: ["'self'", "https://js.stripe.com", "https://hooks.stripe.com"],
     connectSrc: ["'self'", "https://api.stripe.com"],
+    // helmet's defaults allow fonts and styles from any https: origin plus inline <style>. The app ships its own CSS
+    // file and no web fonts; React sets the few dynamic styles through the CSSOM, which style-src does not block.
+    fontSrc: ["'self'"], styleSrc: ["'self'"],
   } } });
   await app.register(cors, { origin: [env.APP_URL], credentials: true });
   await app.register(cookie, { secret: env.SESSION_SECRET });
@@ -54,7 +62,12 @@ export async function buildApp(opts: { logStream?: { write(line: string): void }
   app.decorate("redis", redis);
   await app.register(swagger, { openapi: { info: { title: "OctavoLab app template API", version: "1.0.0" }, components: { securitySchemes: { session: { type: "apiKey", in: "cookie", name: "sid" } } } }, transform: jsonSchemaTransform });
 
-  app.addHook("onSend", async (req, reply) => { reply.header("x-request-id", req.id); });
+  app.addHook("onSend", async (req, reply) => {
+    reply.header("x-request-id", req.id);
+    reply.header("permissions-policy", PERMISSIONS_POLICY);
+    // API answers carry account data: never stored by a browser or proxy unless a route says otherwise.
+    if (req.url.startsWith("/api") && !reply.hasHeader("cache-control")) reply.header("cache-control", "no-store");
+  });
 
   app.setErrorHandler((err: FastifyError & Partial<AppError>, req, reply) => {
     const requestId = req.id;
@@ -77,7 +90,14 @@ export async function buildApp(opts: { logStream?: { write(line: string): void }
   await app.register(webhookRoutes, { prefix: "/api/v1" });
   // OpenAPI 3 document generated from the zod route schemas; the committed copy is docs/openapi.json (kept in sync by a test).
   if (env.NODE_ENV !== "production") app.get("/api/openapi.json", { schema: { hide: true } }, async () => app.swagger());
-  await app.register(fastifyStatic, { root: path.resolve(process.cwd(), "apps/web/dist"), wildcard: false });
+  // Vite puts a content hash in every file under <root>/assets, so those never change: cache them for a year.
+  // Everything else (index.html, also served as the SPA fallback) must be revalidated on each load so a deploy is picked
+  // up. The test is the first folder below the web root, not "assets" anywhere in the path: a root that itself lives
+  // under some .../assets/... folder, or a nested other/assets/, must not turn index.html or unhashed files immutable.
+  await app.register(fastifyStatic, {
+    root: webRoot, wildcard: false, cacheControl: false,
+    setHeaders: (res, filePath) => { res.header("cache-control", path.relative(webRoot, filePath).split(path.sep)[0] === "assets" ? "public, max-age=31536000, immutable" : "no-cache"); },
+  });
   app.setNotFoundHandler((req, reply) => req.url.startsWith("/api") ? reply.code(404).send({ code: "NOT_FOUND", message: "route not found", requestId: req.id }) : reply.sendFile("index.html"));
   return app;
 }

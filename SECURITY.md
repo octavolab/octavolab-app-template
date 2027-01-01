@@ -43,7 +43,7 @@ Data integrity and payments
 - Messaging (Resend, `MESSAGING_PROVIDER=resend`): key only in the Authorization header; errors reduced to `resend <status> <name>` (never the key, the recipient or the provider's free text), so outbox `lastError` and logs hold no secret or personal data; 10 s timeout; provider idempotency key `outbox:<eventId>`; sandbox mode only sends to `delivered@resend.dev`; template values HTML-escaped and stripped of line breaks (unit with a mocked fetch; real send: real run).
 
 Platform
-- zod validation at the edge with 4xx; parameterized queries (Prisma); helmet CSP + HSTS; CORS allowlist; client `x-request-id` accepted only if it matches `^[\w-]{1,64}$` (unit).
+- zod validation at the edge with 4xx; parameterized queries (Prisma); helmet CSP + HSTS; CSP without wildcard or inline sources (`style-src 'self'`, `font-src 'self'`), `Permissions-Policy` switching off unused browser features, `Cache-Control: no-store` on every API answer, `no-cache` on the page and one year `immutable` on hashed assets (unit and CI image check); `Cross-Origin-Embedder-Policy` is not sent because `require-corp` would block the Stripe frames (ZAP 90004 stays an accepted warning); CORS allowlist; client `x-request-id` accepted only if it matches `^[\w-]{1,64}$` (unit).
 - Secrets only in environment variables. AWS: no long-lived keys; CI assumes a per-project role through GitHub OIDC, and only the deploy jobs get `id-token: write` (real run). IAM write actions are limited to resources tagged `project=<name>` (real run; see `infra/README.md`).
 - CI scanners: gitleaks CLI (full history), osv-scanner on the pnpm lockfile, semgrep `p/owasp-top-ten` in the official container, trivy on the image (HIGH and CRITICAL with a fix available) (real run).
 
