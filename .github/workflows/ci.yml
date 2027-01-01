@@ -118,6 +118,12 @@ jobs:
           # SIGPIPE (exit 141) whenever the log is longer than one pipe buffer (run 39937556839).
           docker logs app 2>&1 | grep '"event":"startup".*"integrationsMode":"fake"' > /dev/null
           docker exec app sh -c 'test ! -e /usr/local/bin/npm && ! ls node_modules/.pnpm | grep -qE "^(esbuild|vite|typescript)@"'
+          # Static files of the real image: @fastify/static runs on glob 15 through an override (advisories of 30-31 Dec
+          # 2026). The page and one hashed script must answer 200 (curl -f fails on any other status).
+          ASSET="$(curl -fsS localhost:3000/ | grep -oE '/assets/[^"]+\.js' | head -1)"; test -n "$ASSET"
+          test "$(curl -sS -o /dev/null -w '%{http_code}' localhost:3000/)" = 200
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "localhost:3000$ASSET")" = 200
+          docker exec app sh -c 'ls node_modules/.pnpm | grep -E "^glob@" | grep -vqE "^glob@15\." && exit 1 || exit 0'
           # One-shot create-owner: password on stdin only; a second run never modifies the existing user (exit 3).
           OWNER_PW="$(openssl rand -base64 24)"
           printf '%s\n' "$OWNER_PW" | docker run --rm -i --network ci -e DATABASE_URL="$DB_URL" app:ci node apps/api/dist/cli/create-owner.js --email owner@ci.invalid

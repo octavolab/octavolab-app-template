@@ -25,3 +25,11 @@ overrides:
   cross-spawn: ^7.1.2
   "semver@>=7.0.0 <7.8.6": ^7.8.6
   "semver@>=6.0.0 <6.3.2": ^6.3.2
+  # Advisories of 30-31 Dec 2026: minimatch GHSA-p9q2-3w37-w9wr, GHSA-69rp-mmxg-f33g, GHSA-x3pc-7mcg-p4r2 and
+  # @isaacs/nonrecursive-glob-match (dev only, via @typescript-eslint); js-yaml GHSA-2xrw-5p2q-h55j (dev only, via eslint);
+  # glob GHSA-ph72-6qx5-m2gq and GHSA-w4g8-mp59-hhc3 via @fastify/static, which asks for glob ^14 while the fixes exist
+  # only in glob 15 (same API). Remove when the parents require the fixed versions.
+  "minimatch@>=11.0.0 <11.0.25": ^11.0.25
+  "@isaacs/nonrecursive-glob-match@<1.1.11": ^1.1.11
+  "js-yaml@>=4.0.0 <4.3.3": ^4.3.3
+  "@fastify/static>glob": ^15.0.14
