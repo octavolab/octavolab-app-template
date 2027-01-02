@@ -98,6 +98,34 @@ export async function buildApp(opts: { logStream?: { write(line: string): void }
     root: webRoot, wildcard: false, cacheControl: false,
     setHeaders: (res, filePath) => { res.header("cache-control", path.relative(webRoot, filePath).split(path.sep)[0] === "assets" ? "public, max-age=31536000, immutable" : "no-cache"); },
   });
-  app.setNotFoundHandler((req, reply) => req.url.startsWith("/api") ? reply.code(404).send({ code: "NOT_FOUND", message: "route not found", requestId: req.id }) : reply.sendFile("index.html"));
+  // Unknown paths. The API answers JSON. A plain 404 goes to: a path that names a static file (its last segment ends
+  // in one of the extensions below, e.g. /sitemap.xml or /backup.zip), any miss under /assets (a stale hashed file),
+  // a path with a dot folder or dot file (/.env, /.git/config), and a path that still holds an escape or a NUL after
+  // decoding (/sitemap%252Exml, /robots.txt%00). Anything else is a client-side route and gets the page, also when
+  // its last segment has a dot that is not a file extension (/orders/v1.2, /users/jane@example.com).
+  // Before, every unknown path came back as index.html with 200 (seen in the URL list of the ZAP baseline of
+  // 2027-01-02 for /robots.txt and /sitemap.xml), which hides broken links and hands HTML to whatever asked for a
+  // script. Two limits to know: a client-side route may not end in a listed extension (/files/report.pdf as a screen
+  // is a 404 on reload), and real dot files are not served (@fastify/static skips them; add an explicit route if
+  // /.well-known/... is ever needed). A project that serves another kind of static file adds its extension here.
+  const STATIC_FILE = /\.(?:js|mjs|css|map|json|xml|txt|ico|png|jpe?g|gif|svg|webp|avif|woff2?|ttf|otf|eot|webmanifest|pdf|html?|wasm|mp4|webm|mp3|php|aspx?|jsp|cgi|zip|gz|tgz|tar|rar|7z|sql|bak|old|swp|ya?ml|toml|ini|conf|env|key|pem|crt|log|csv|rss|atom)$/i;
+  const namesAFile = (url: string): boolean => {
+    const query = url.indexOf("?");
+    let pathname = query === -1 ? url : url.slice(0, query);
+    try { pathname = decodeURIComponent(pathname); } catch { return true; } // defensive only: Fastify answers 400 to a malformed escape before this runs
+    // Trailing slashes are cut with a loop, not with /\/+$/: that regex is quadratic on a long run of slashes that is
+    // not at the end, and this handler is reachable without a session.
+    let end = pathname.length;
+    while (end > 1 && pathname.charCodeAt(end - 1) === 47) end--;
+    pathname = pathname.slice(0, end);
+    if (pathname.includes("%") || pathname.includes("\0")) return true;
+    if (pathname === "/assets" || pathname.startsWith("/assets/")) return true;
+    return STATIC_FILE.test(pathname) || pathname.split("/").some((segment) => segment.startsWith("."));
+  };
+  app.setNotFoundHandler((req, reply) => {
+    if (req.url.startsWith("/api")) return reply.code(404).send({ code: "NOT_FOUND", message: "route not found", requestId: req.id });
+    if (namesAFile(req.url)) return reply.code(404).header("cache-control", "no-store").type("text/plain; charset=utf-8").send("Not found");
+    return reply.sendFile("index.html");
+  });
   return app;
 }

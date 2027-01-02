@@ -1,0 +1,3 @@
+# The app sits behind a sign-in; there is nothing to index beyond the entry page.
+User-agent: *
+Disallow: /api/
