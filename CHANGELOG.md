@@ -4,10 +4,21 @@ All notable changes to this project are documented here (Keep a Changelog, semve
 ## [Unreleased] - staging deployment hardening
 
 ### Fixed (2027-01-02, ZAP baseline run 53280487075)
-- A path that names a file and does not exist (`/sitemap.xml`, a stale `/assets/*.js`) now answers 404 in plain text.
-  Before, the SPA fallback returned `index.html` with 200 for any unknown path, so ZAP got the page for `/robots.txt`
-  and `/sitemap.xml`. Client-side routes still get the page. Added `apps/web/public/robots.txt` (`Disallow: /api/`).
-- `SECURITY.md` lists the 4 ZAP warnings that remain and why each is accepted; none is ignored in the scanner.
+- A path that names a static file and does not exist (`/sitemap.xml`, a stale `/assets/*.js`) now answers 404 in plain
+  text, and so does any path with a dot folder or dot file (`/.env`, `/.git/config`). Before, the SPA fallback
+  returned `index.html` with 200 for any unknown path; the URL list of the ZAP report showed the page coming back for
+  `/robots.txt` and `/sitemap.xml` (ZAP raised no alert for it). "Static file" is a fixed list of extensions (js, css,
+  xml, txt, images, fonts and the like), so a client-side route such as `/orders/v1.2` or `/users/jane@example.com`
+  still gets the page. Added `apps/web/public/robots.txt` (`Disallow: /api/`).
+- `SECURITY.md` lists the 4 ZAP warnings of the last read (before this change) and why each is accepted; none is
+  ignored in the scanner. To be read again after the first nightly that includes this change.
+### CI (2027-01-02)
+- `quality`: the Playwright system packages get a second try. On 1 Jan 2027 the runner's first apt mirror served
+  181 kB/s and the nightly's `quality` went red at the 8 min limit with no fault in the code (run 53125958793;
+  `quality` green on re-run); the same happened on a PR run on 2 Jan (53303650993, 258 kB/s). Now: 4 min as the runner
+  comes, then 5 min with azure.archive.ubuntu.com taken out of `/etc/apt/apt-mirrors.txt`, after `dpkg --configure -a`.
+  The run page shows a warning when the second try is used and says whether the mirror was really removed. Both
+  failing is still an error; no check is skipped. Job limit 30 to 35 min so both tries and E2E fit.
 
 ### Security (2027-01-01, nightly osv-scanner red since 2026-12-30)
 - Overrides in `pnpm-workspace.yaml` force patched transitive versions: minimatch 11.0.26 (GHSA-p9q2-3w37-w9wr,

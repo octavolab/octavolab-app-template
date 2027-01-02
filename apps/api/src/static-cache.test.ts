@@ -52,22 +52,44 @@ describe("cache headers of the web app", () => {
     expect(res.headers["cache-control"]).toBe("no-cache");
   });
 
-  it("a missing file is a plain 404, never the page; a real file in the web root is served", async () => {
-    for (const url of ["/sitemap.xml", "/assets/index-old.js", "/favicon.ico?v=2"]) {
+  it("a missing static file is a plain 404 with the security headers, never the page", async () => {
+    const missing = ["/sitemap.xml", "/assets/index-old.js", "/favicon.ico?v=2", "/missing.webmanifest", "/sitemap.xml/", "/sitemap%2Exml", "/.env", "/.git/config"];
+    for (const url of missing) {
       const res = await app.inject({ method: "GET", url });
       expect(res.statusCode, url).toBe(404);
       expect(res.headers["content-type"], url).toContain("text/plain");
-      expect(res.body, url).not.toContain("<title>");
+      expect(res.body, url).toBe("Not found");
       expect(res.headers["cache-control"], url).toBe("no-store");
+      expect(String(res.headers["content-security-policy"]), url).toContain("default-src 'self'");
+      expect(String(res.headers["permissions-policy"]), url).toContain("camera=()");
+      expect(res.headers["x-content-type-options"], url).toBe("nosniff");
     }
-    const robots = await app.inject({ method: "GET", url: "/robots.txt" });
-    expect(robots.statusCode).toBe(200);
-    expect(robots.body).toContain("Disallow: /api/");
-    expect(robots.headers["cache-control"]).toBe("no-cache");
-    // A client-side route with a dot in the middle is still a route.
-    const route = await app.inject({ method: "GET", url: "/orders/v1.2/items" });
-    expect(route.statusCode).toBe(200);
-    expect(route.body).toContain("<title>app</title>");
+    // A malformed escape never reaches the handler: Fastify answers 400, not the page.
+    const bad = await app.inject({ method: "GET", url: "/bad%E0%A4%A.txt" });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.body).not.toContain("<title>");
+    const head = await app.inject({ method: "HEAD", url: "/sitemap.xml" });
+    expect(head.statusCode).toBe(404);
+    const post = await app.inject({ method: "POST", url: "/sitemap.xml" });
+    expect(post.statusCode).toBe(404);
+  });
+
+  it("a real file in the web root is served", async () => {
+    for (const method of ["GET", "HEAD"] as const) {
+      const robots = await app.inject({ method, url: "/robots.txt?x=1" });
+      expect(robots.statusCode, method).toBe(200);
+      expect(robots.headers["cache-control"], method).toBe("no-cache");
+    }
+    expect((await app.inject({ method: "GET", url: "/robots.txt" })).body).toContain("Disallow: /api/");
+  });
+
+  it("a client-side route gets the page even when a segment has a dot that is not a file extension", async () => {
+    for (const url of ["/orders/v1.2/items", "/orders/v1.2", "/users/jane@example.com", "/products/sku-1.5", "/docs/1.0", "/orders?file=a.csv", "/orders/123/"]) {
+      const res = await app.inject({ method: "GET", url });
+      expect(res.statusCode, url).toBe(200);
+      expect(res.body, url).toContain("<title>app</title>");
+      expect(res.headers["cache-control"], url).toBe("no-cache");
+    }
   });
 
   it("only the top-level assets folder is immutable, and an unknown API route is a JSON 404 that is never stored", async () => {

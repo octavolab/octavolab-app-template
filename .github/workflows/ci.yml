@@ -11,7 +11,7 @@ jobs:
   quality:
     runs-on: ubuntu-latest
     # A hung step (the E2E run hung once on 22 Oct 2026) fails the job instead of holding the runner for 6 hours.
-    timeout-minutes: 30
+    timeout-minutes: 35 # worst case: about 2 min of setup and tests, 13 min Playwright install, 15 min E2E
     services:
       postgres: { image: "postgres:16-alpine@sha256:deb28ee471183cb0c303113dac9b2433c51eeeeb678def7af9a9ec5820367815", env: { POSTGRES_USER: app, POSTGRES_PASSWORD: app, POSTGRES_DB: app }, ports: ["5432:5432"], options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10 }
       redis: { image: "redis:7-alpine@sha256:892022f9f18c26c92c30e15194d132f90044af87b94a491a75429bbc3982eab1", ports: ["6379:6379"] }
@@ -45,22 +45,57 @@ jobs:
       # The E2E step hung twice on 22 Oct 2026 (runs of PR #21 and PR #22) until the job timeout; the browser install
       # (apt) and the test run now have their own step timeouts so the next hang names its step.
       - name: Install Playwright browsers
-        timeout-minutes: 10
+        timeout-minutes: 13
         # E2E hangs (22 and 23 Oct 2026): the network was fine ("Fetched 12.5 MB in 1s") and the step then sat silent
         # until the timeout. Playwright runs `sudo sh -c "apt-get install -y ..."`, and sudo drops DEBIAN_FRONTEND, so a
         # package's debconf question can wait on stdin forever. The system deps are therefore installed by us as root
-        # with DEBIAN_FRONTEND=noninteractive and stdin closed; apt also gets a read timeout and retries. If it still
-        # hangs, `timeout` stops it at 8 min and a watcher prints the process tree at 7 min to show what was waiting.
+        # with DEBIAN_FRONTEND=noninteractive and stdin closed; apt also gets a read timeout and retries.
+        # Slow mirror (nightly of 1 Jan 2027, run 53125958793, and PR run 53303650993 on 2 Jan): the runner's first apt
+        # mirror, azure.archive.ubuntu.com, served 181 and 258 kB/s, the 139 MB did not arrive in 8 min and the job went
+        # red with no fault in the code (other runs: 2 to 19 s). The install now gets two tries: 4 min as the runner
+        # comes, then 5 min with the azure mirror taken out. On ubuntu-26.04 apt reads its hosts from
+        # /etc/apt/apt-mirrors.txt (mirror+file), so that list is what gets edited; the .sources files are edited too in
+        # case an image names the host there. The step prints the list it ends up with and says in the warning whether
+        # azure is really gone. apt keeps what it already downloaded, and `dpkg --configure -a` finishes any package the
+        # first limit cut in the middle. Both tries failing is still an error: nothing is skipped.
+        # Time: 240 s + 300 s leave 4 of the 13 min for the browser download (about 20 s on a normal run).
         run: |
           printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/99-ci-retries >/dev/null
-          # Watcher: if the install is still running after 7 min, print what apt/dpkg is doing before `timeout` kills it.
-          ( sleep 420; echo "::group::process tree after 7 min"; ps -ef --forest | grep -E "apt|dpkg|debconf|frontend|postinst|http" | grep -v grep; echo "::endgroup::" ) &
-          WATCH=$!
-          if ! sudo env "PATH=$PATH" DEBIAN_FRONTEND=noninteractive timeout 480 pnpm exec playwright install-deps chromium webkit < /dev/null; then
-            echo "::error title=Playwright system deps::install-deps failed or timed out after 8 min (see the process tree group above)"
-            exit 1
+          install_deps() { # $1 = limit in seconds
+            local limit="$1" delay rc=0 watch
+            delay=$(( limit > 60 ? limit - 30 : limit ))
+            # Watcher: shortly before the limit, print what apt/dpkg is doing.
+            ( sleep "$delay"; echo "::group::process tree after $delay s"; ps -ef --forest | grep -E "apt|dpkg|debconf|frontend|postinst|http" | grep -v grep; echo "::endgroup::" ) &
+            watch=$!
+            sudo env "PATH=$PATH" DEBIAN_FRONTEND=noninteractive timeout -k 15 "$limit" pnpm exec playwright install-deps chromium webkit < /dev/null || rc=$?
+            pkill -P "$watch" 2>/dev/null || true
+            kill "$watch" 2>/dev/null || true
+            return "$rc"
+          }
+          drop_azure_mirror() {
+            local list=/etc/apt/apt-mirrors.txt
+            if [ -f "$list" ]; then
+              sudo sed -i '/azure\.archive\.ubuntu\.com/d' "$list"
+              grep -q '[^[:space:]]' "$list" || printf 'http://archive.ubuntu.com/ubuntu/\tpriority:1\n' | sudo tee "$list" >/dev/null
+              echo "apt mirror list now:"; cat "$list"
+            fi
+            sudo sed -i 's|http://azure.archive.ubuntu.com|http://archive.ubuntu.com|g' /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
+            ! grep -rqs 'azure\.archive\.ubuntu\.com' /etc/apt/apt-mirrors.txt /etc/apt/sources.list /etc/apt/sources.list.d
+          }
+          FIRST_TRY_SECONDS=240
+          if ! install_deps "$FIRST_TRY_SECONDS"; then
+            if drop_azure_mirror; then
+              echo "::warning title=Playwright system deps::first try failed or passed $FIRST_TRY_SECONDS s; retrying with azure.archive.ubuntu.com removed from apt (list printed in the log)"
+            else
+              echo "::warning title=Playwright system deps::first try failed or passed $FIRST_TRY_SECONDS s; azure.archive.ubuntu.com is still in the apt configuration, so the retry runs on the same mirror"
+            fi
+            # A limit that lands while dpkg unpacks leaves it half done; finish that before asking apt again.
+            sudo env DEBIAN_FRONTEND=noninteractive dpkg --configure -a < /dev/null || true
+            if ! install_deps 300; then
+              echo "::error title=Playwright system deps::install-deps failed or timed out on both tries ($FIRST_TRY_SECONDS s, then 300 s); see the process tree groups above"
+              exit 1
+            fi
           fi
-          kill "$WATCH" 2>/dev/null || true
           pnpm exec playwright install chromium webkit < /dev/null
       - name: E2E (390/768/1024/1440 + axe); vite preview proxies /api to the API on :3000
         timeout-minutes: 15
@@ -132,6 +167,9 @@ jobs:
           hdr /api/health | grep -x "cache-control: no-store" > /dev/null
           # A missing file is a 404, not the page with 200; robots.txt is the real file.
           test "$(curl -sS -o /dev/null -w '%{http_code}' localhost:3000/sitemap.xml)" = 404
+          MISSING="$(curl -sS -o /dev/null -D - localhost:3000/sitemap.xml | tr -d '\r' | tr 'A-Z' 'a-z')"
+          grep -x "content-type: text/plain; charset=utf-8" <<<"$MISSING" > /dev/null
+          grep -x "cache-control: no-store" <<<"$MISSING" > /dev/null
           curl -fsS localhost:3000/robots.txt | grep -x "Disallow: /api/" > /dev/null
           hdr / | grep "^permissions-policy: .*camera=()" > /dev/null
           CSP="$(hdr / | grep '^content-security-policy:')"; grep -q "style-src 'self';" <<<"$CSP"

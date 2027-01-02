@@ -98,15 +98,23 @@ export async function buildApp(opts: { logStream?: { write(line: string): void }
     root: webRoot, wildcard: false, cacheControl: false,
     setHeaders: (res, filePath) => { res.header("cache-control", path.relative(webRoot, filePath).split(path.sep)[0] === "assets" ? "public, max-age=31536000, immutable" : "no-cache"); },
   });
-  // Unknown paths: the API answers JSON; a path that names a file (last segment ends in an extension, e.g.
-  // /sitemap.xml or a stale /assets/index-old.js) is a plain 404; anything else is a client-side route and gets the
-  // page. Before, a missing file came back as index.html with 200 (ZAP baseline of 2027-01-02 fetched /robots.txt and
-  // /sitemap.xml and got the page), which hides broken links and hands HTML to whatever asked for a script.
-  const FILE_LIKE = /\.[a-z0-9]{1,8}$/i;
+  // Unknown paths. The API answers JSON. A path that names a static file (its last segment ends in one of the
+  // extensions below, e.g. /sitemap.xml or a stale /assets/index-old.js) or that has a dot folder or dot file
+  // (/.env, /.git/config) is a plain 404. Anything else is a client-side route and gets the page, also when its last
+  // segment has a dot that is not a file extension (/orders/v1.2, /users/jane@example.com).
+  // Before, every unknown path came back as index.html with 200 (seen in the URL list of the ZAP baseline of
+  // 2027-01-02 for /robots.txt and /sitemap.xml), which hides broken links and hands HTML to whatever asked for a
+  // script. A project that adds another kind of static file adds its extension here.
+  const STATIC_FILE = /\.(?:js|mjs|css|map|json|xml|txt|ico|png|jpe?g|gif|svg|webp|avif|woff2?|ttf|otf|eot|webmanifest|pdf|html?|wasm|mp4|webm|mp3)$/i;
+  const namesAFile = (url: string): boolean => {
+    let pathname = url.replace(/\?.*$/s, "");
+    try { pathname = decodeURIComponent(pathname); } catch { return true; } // defensive only: Fastify answers 400 to a malformed escape before this runs
+    pathname = pathname.replace(/\/+$/, "");
+    return STATIC_FILE.test(pathname) || pathname.split("/").some((segment) => segment.startsWith("."));
+  };
   app.setNotFoundHandler((req, reply) => {
     if (req.url.startsWith("/api")) return reply.code(404).send({ code: "NOT_FOUND", message: "route not found", requestId: req.id });
-    const pathname = req.url.split("?")[0] ?? "";
-    if (FILE_LIKE.test(pathname)) return reply.code(404).header("cache-control", "no-store").type("text/plain; charset=utf-8").send("Not found");
+    if (namesAFile(req.url)) return reply.code(404).header("cache-control", "no-store").type("text/plain; charset=utf-8").send("Not found");
     return reply.sendFile("index.html");
   });
   return app;
