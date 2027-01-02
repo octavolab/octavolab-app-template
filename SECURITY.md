@@ -99,10 +99,10 @@ first nightly that includes the 404 change, and whenever the app changes what it
 |---|---|---|---|
 | 90004 Cross-Origin-Embedder-Policy missing | Low | page | Accepted: `require-corp` would block the Stripe script and frames, which do not send CORP headers. Revisit if payments leave the page. |
 | 10015 Re-examine Cache-control | Informational | page (`no-cache`) | Accepted: ZAP suggests `no-store` for content that may hold personal data. `index.html` is the same public shell for everyone; user data only comes from `/api`, which is `no-store`. `no-cache` lets the browser revalidate instead of downloading again. |
-| 10049 Storable and Cacheable / Storable but Non-Cacheable Content | Informational | `/assets/*` (1 year, immutable); page and `/robots.txt` (`no-cache`) | Accepted: intended. Asset names carry a content hash; the page and `robots.txt` are public, the same for everyone and revalidated on each load. None holds user data. In that read ZAP also listed `/sitemap.xml`, which was the page then and is a 404 with `no-store` now. |
+| 10049 Storable and Cacheable / Storable but Non-Cacheable Content | Informational | `/assets/*` (1 year, immutable); page and `/robots.txt` (`no-cache`) | Accepted: intended. Asset names carry a content hash; the page and `robots.txt` are public, the same for everyone and revalidated on each load. None holds user data. In that read `/robots.txt` and `/sitemap.xml` were both the page; now `robots.txt` is a real file and `/sitemap.xml` is a 404 with `no-store`. |
 | 10109 Modern Web Application | Informational | page | Accepted: it only states that the site is a single-page app. |
 
-Fixed from ZAP alerts: CSP wildcard and inline sources, `Permissions-Policy` (2026-12-27, PR #37). Fixed from the
+Fixed from ZAP alerts: CSP wildcard and inline sources, `Permissions-Policy` (baseline of 2026-12-27, fixed in PR #37 on 2027-01-01). Fixed from the
 URL list of the report, with no alert raised: `/robots.txt` and `/sitemap.xml` answered with the page and 200
 (2027-01-02); missing static files are now 404 and `robots.txt` exists.
 

@@ -58,14 +58,17 @@ jobs:
         # case an image names the host there. The step prints the list it ends up with and says in the warning whether
         # azure is really gone. apt keeps what it already downloaded, and `dpkg --configure -a` finishes any package the
         # first limit cut in the middle. Both tries failing is still an error: nothing is skipped.
-        # Time: 240 s + 300 s leave 4 of the 13 min for the browser download (about 20 s on a normal run).
+        # Time, worst case: 240 s + 300 s, plus 15 s of kill grace on each try and up to 70 s of dpkg repair, leave about
+        # 2 of the 13 min for the browser download (about 20 s on a normal run). `DPkg::Lock::Timeout` makes the second
+        # try wait for a lock the first one may still hold.
         run: |
-          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/99-ci-retries >/dev/null
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nDPkg::Lock::Timeout "60";\n' | sudo tee /etc/apt/apt.conf.d/99-ci-retries >/dev/null
           install_deps() { # $1 = limit in seconds
             local limit="$1" delay rc=0 watch
             delay=$(( limit > 60 ? limit - 30 : limit ))
             # Watcher: shortly before the limit, print what apt/dpkg is doing.
-            ( sleep "$delay"; echo "::group::process tree after $delay s"; ps -ef --forest | grep -E "apt|dpkg|debconf|frontend|postinst|http" | grep -v grep; echo "::endgroup::" ) &
+            # `sleep && { ... }`: when the sleep is killed on a normal run nothing is printed (no stray log group).
+            ( sleep "$delay" && { echo "::group::process tree after $delay s"; ps -ef --forest | grep -E "apt|dpkg|debconf|frontend|postinst|http" | grep -v grep; echo "::endgroup::"; } ) &
             watch=$!
             sudo env "PATH=$PATH" DEBIAN_FRONTEND=noninteractive timeout -k 15 "$limit" pnpm exec playwright install-deps chromium webkit < /dev/null || rc=$?
             pkill -P "$watch" 2>/dev/null || true
@@ -76,10 +79,10 @@ jobs:
             local list=/etc/apt/apt-mirrors.txt
             if [ -f "$list" ]; then
               sudo sed -i '/azure\.archive\.ubuntu\.com/d' "$list"
-              grep -q '[^[:space:]]' "$list" || printf 'http://archive.ubuntu.com/ubuntu/\tpriority:1\n' | sudo tee "$list" >/dev/null
+              grep -qE '^[[:space:]]*[^#[:space:]]' "$list" || printf 'http://archive.ubuntu.com/ubuntu/\tpriority:1\n' | sudo tee "$list" >/dev/null
               echo "apt mirror list now:"; cat "$list"
             fi
-            sudo sed -i 's|http://azure.archive.ubuntu.com|http://archive.ubuntu.com|g' /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
+            sudo sed -i 's|https\?://azure\.archive\.ubuntu\.com|http://archive.ubuntu.com|g' /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list /etc/apt/sources.list 2>/dev/null || true
             ! grep -rqs 'azure\.archive\.ubuntu\.com' /etc/apt/apt-mirrors.txt /etc/apt/sources.list /etc/apt/sources.list.d
           }
           FIRST_TRY_SECONDS=240
@@ -90,7 +93,7 @@ jobs:
               echo "::warning title=Playwright system deps::first try failed or passed $FIRST_TRY_SECONDS s; azure.archive.ubuntu.com is still in the apt configuration, so the retry runs on the same mirror"
             fi
             # A limit that lands while dpkg unpacks leaves it half done; finish that before asking apt again.
-            sudo env DEBIAN_FRONTEND=noninteractive dpkg --configure -a < /dev/null || true
+            sudo env DEBIAN_FRONTEND=noninteractive timeout -k 10 60 dpkg --configure -a < /dev/null || true
             if ! install_deps 300; then
               echo "::error title=Playwright system deps::install-deps failed or timed out on both tries ($FIRST_TRY_SECONDS s, then 300 s); see the process tree groups above"
               exit 1

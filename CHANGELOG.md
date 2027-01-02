@@ -9,9 +9,15 @@ All notable changes to this project are documented here (Keep a Changelog, semve
   returned `index.html` with 200 for any unknown path; the URL list of the ZAP report showed the page coming back for
   `/robots.txt` and `/sitemap.xml` (ZAP raised no alert for it). "Static file" is a fixed list of extensions (js, css,
   xml, txt, images, fonts and the like), so a client-side route such as `/orders/v1.2` or `/users/jane@example.com`
-  still gets the page. Added `apps/web/public/robots.txt` (`Disallow: /api/`).
+  still gets the page. Any miss under `/assets` and paths that still hold an escape or a NUL after decoding are 404
+  too. Limits: a client-side route may not end in a listed extension, and real dot files are not served. Trailing
+  slashes are cut with a loop: the regex first used for it was quadratic on a long run of slashes (found in review,
+  never merged). Added `apps/web/public/robots.txt` (`Disallow: /api/`).
 - `SECURITY.md` lists the 4 ZAP warnings of the last read (before this change) and why each is accepted; none is
   ignored in the scanner. To be read again after the first nightly that includes this change.
+- CI, follow-up to the Playwright retry from its review: the watcher prints nothing when its sleep is killed, apt
+  waits up to 60 s for the dpkg lock, the dpkg repair is capped at 60 s, the mirror `sed` also covers `https://` and
+  `*.list`, and a mirror list left with only comments gets archive.ubuntu.com.
 ### CI (2027-01-02)
 - `quality`: the Playwright system packages get a second try. On 1 Jan 2027 the runner's first apt mirror served
   181 kB/s and the nightly's `quality` went red at the 8 min limit with no fault in the code (run 53125958793;

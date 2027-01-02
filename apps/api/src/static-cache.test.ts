@@ -53,7 +53,12 @@ describe("cache headers of the web app", () => {
   });
 
   it("a missing static file is a plain 404 with the security headers, never the page", async () => {
-    const missing = ["/sitemap.xml", "/assets/index-old.js", "/favicon.ico?v=2", "/missing.webmanifest", "/sitemap.xml/", "/sitemap%2Exml", "/.env", "/.git/config"];
+    const missing = [
+      "/sitemap.xml", "/assets/index-old.js", "/favicon.ico?v=2", "/missing.webmanifest", "/sitemap.xml/", "/sitemap%2Exml", "/.env", "/.git/config",
+      "/backup.zip", "/db.sql", "/wp-login.php", "/config.yml", "/server.key", "/foo.js.bak", "/a.csv", "/feed.rss", // what scanners ask for
+      "/assets", "/assets/", "/assets/chunk-old", // any miss under /assets
+      "/sitemap%252Exml", "/robots.txt%00", // double encoding and NUL
+    ];
     for (const url of missing) {
       const res = await app.inject({ method: "GET", url });
       expect(res.statusCode, url).toBe(404);
@@ -68,10 +73,23 @@ describe("cache headers of the web app", () => {
     const bad = await app.inject({ method: "GET", url: "/bad%E0%A4%A.txt" });
     expect(bad.statusCode).toBe(400);
     expect(bad.body).not.toContain("<title>");
-    const head = await app.inject({ method: "HEAD", url: "/sitemap.xml" });
-    expect(head.statusCode).toBe(404);
-    const post = await app.inject({ method: "POST", url: "/sitemap.xml" });
-    expect(post.statusCode).toBe(404);
+    for (const method of ["HEAD", "POST"] as const) {
+      const res = await app.inject({ method, url: "/sitemap.xml" });
+      expect(res.statusCode, method).toBe(404);
+      expect(res.headers["content-type"], method).toContain("text/plain");
+      expect(res.headers["cache-control"], method).toBe("no-store");
+    }
+  });
+
+  it("a very long run of slashes is answered fast (no quadratic regex on an unauthenticated path)", async () => {
+    // 60,000 slashes took 2.3 s with /\/+$/ (review of 2027-01-02). The loop is linear: the limit below is loose on
+    // purpose so a slow CI runner does not fail it, and still 10 times under the old cost.
+    const url = `/${"/".repeat(60_000)}a`;
+    const started = performance.now();
+    const res = await app.inject({ method: "GET", url });
+    const elapsed = performance.now() - started;
+    expect(res.statusCode).toBe(200);
+    expect(elapsed).toBeLessThan(200);
   });
 
   it("a real file in the web root is served", async () => {
