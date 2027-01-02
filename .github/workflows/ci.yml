@@ -82,7 +82,7 @@ jobs:
             sudo sed -i 's|http://azure.archive.ubuntu.com|http://archive.ubuntu.com|g' /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
             ! grep -rqs 'azure\.archive\.ubuntu\.com' /etc/apt/apt-mirrors.txt /etc/apt/sources.list /etc/apt/sources.list.d
           }
-          FIRST_TRY_SECONDS=8 # TEMPORARY: forces the retry path once in CI; reverted in the next commit
+          FIRST_TRY_SECONDS=240
           if ! install_deps "$FIRST_TRY_SECONDS"; then
             if drop_azure_mirror; then
               echo "::warning title=Playwright system deps::first try failed or passed $FIRST_TRY_SECONDS s; retrying with azure.archive.ubuntu.com removed from apt (list printed in the log)"
