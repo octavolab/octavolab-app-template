@@ -4,10 +4,12 @@ All notable changes to this project are documented here (Keep a Changelog, semve
 ## [Unreleased] - staging deployment hardening
 
 ### CI (2027-01-02)
-- `quality`: the Playwright system packages get a second try. On 1 Jan 2027 the runner's apt mirror served 181 kB/s
-  and the nightly went red at the 8 min limit with no fault in the code (run 53125958793; green on re-run). Now: 4 min
-  on the runner's mirror, then 5 min on archive.ubuntu.com, with a warning on the run page when the second try is
-  used. Both failing is still an error; no check is skipped.
+- `quality`: the Playwright system packages get a second try. On 1 Jan 2027 the runner's first apt mirror served
+  181 kB/s and the nightly's `quality` went red at the 8 min limit with no fault in the code (run 53125958793;
+  `quality` green on re-run); the same happened on a PR run on 2 Jan (53303650993, 258 kB/s). Now: 4 min as the runner
+  comes, then 5 min with azure.archive.ubuntu.com taken out of `/etc/apt/apt-mirrors.txt`, after `dpkg --configure -a`.
+  The run page shows a warning when the second try is used and says whether the mirror was really removed. Both
+  failing is still an error; no check is skipped. Job limit 30 to 35 min so both tries and E2E fit.
 
 ### Security (2027-01-01, nightly osv-scanner red since 2026-12-30)
 - Overrides in `pnpm-workspace.yaml` force patched transitive versions: minimatch 11.0.26 (GHSA-p9q2-3w37-w9wr,
