@@ -130,6 +130,9 @@ jobs:
           hdr / | grep -x "cache-control: no-cache" > /dev/null
           hdr "$ASSET" | grep -x "cache-control: public, max-age=31536000, immutable" > /dev/null
           hdr /api/health | grep -x "cache-control: no-store" > /dev/null
+          # A missing file is a 404, not the page with 200; robots.txt is the real file.
+          test "$(curl -sS -o /dev/null -w '%{http_code}' localhost:3000/sitemap.xml)" = 404
+          curl -fsS localhost:3000/robots.txt | grep -x "Disallow: /api/" > /dev/null
           hdr / | grep "^permissions-policy: .*camera=()" > /dev/null
           CSP="$(hdr / | grep '^content-security-policy:')"; grep -q "style-src 'self';" <<<"$CSP"
           if grep -qE "unsafe-inline| https:(;| |$)" <<<"$CSP"; then echo "::error::CSP still has a wildcard or inline source"; exit 1; fi

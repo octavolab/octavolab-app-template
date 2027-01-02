@@ -98,6 +98,16 @@ export async function buildApp(opts: { logStream?: { write(line: string): void }
     root: webRoot, wildcard: false, cacheControl: false,
     setHeaders: (res, filePath) => { res.header("cache-control", path.relative(webRoot, filePath).split(path.sep)[0] === "assets" ? "public, max-age=31536000, immutable" : "no-cache"); },
   });
-  app.setNotFoundHandler((req, reply) => req.url.startsWith("/api") ? reply.code(404).send({ code: "NOT_FOUND", message: "route not found", requestId: req.id }) : reply.sendFile("index.html"));
+  // Unknown paths: the API answers JSON; a path that names a file (last segment ends in an extension, e.g.
+  // /sitemap.xml or a stale /assets/index-old.js) is a plain 404; anything else is a client-side route and gets the
+  // page. Before, a missing file came back as index.html with 200 (ZAP baseline of 2027-01-02 fetched /robots.txt and
+  // /sitemap.xml and got the page), which hides broken links and hands HTML to whatever asked for a script.
+  const FILE_LIKE = /\.[a-z0-9]{1,8}$/i;
+  app.setNotFoundHandler((req, reply) => {
+    if (req.url.startsWith("/api")) return reply.code(404).send({ code: "NOT_FOUND", message: "route not found", requestId: req.id });
+    const pathname = req.url.split("?")[0] ?? "";
+    if (FILE_LIKE.test(pathname)) return reply.code(404).header("cache-control", "no-store").type("text/plain; charset=utf-8").send("Not found");
+    return reply.sendFile("index.html");
+  });
   return app;
 }

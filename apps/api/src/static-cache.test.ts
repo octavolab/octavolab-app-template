@@ -23,6 +23,7 @@ beforeAll(async () => {
   mkdirSync(path.join(webRoot, "assets"), { recursive: true });
   mkdirSync(path.join(webRoot, "other", "assets"), { recursive: true });
   writeFileSync(path.join(webRoot, "index.html"), "<!doctype html><title>app</title>");
+  writeFileSync(path.join(webRoot, "robots.txt"), "User-agent: *\nDisallow: /api/\n");
   writeFileSync(path.join(webRoot, "assets", "index-abc123.js"), "console.log(1)");
   writeFileSync(path.join(webRoot, "other", "assets", "plain.js"), "console.log(2)");
   const { buildApp } = await import("./app.js");
@@ -49,6 +50,24 @@ describe("cache headers of the web app", () => {
     expect(res.statusCode).toBe(200);
     expect(res.body).toContain("<title>app</title>");
     expect(res.headers["cache-control"]).toBe("no-cache");
+  });
+
+  it("a missing file is a plain 404, never the page; a real file in the web root is served", async () => {
+    for (const url of ["/sitemap.xml", "/assets/index-old.js", "/favicon.ico?v=2"]) {
+      const res = await app.inject({ method: "GET", url });
+      expect(res.statusCode, url).toBe(404);
+      expect(res.headers["content-type"], url).toContain("text/plain");
+      expect(res.body, url).not.toContain("<title>");
+      expect(res.headers["cache-control"], url).toBe("no-store");
+    }
+    const robots = await app.inject({ method: "GET", url: "/robots.txt" });
+    expect(robots.statusCode).toBe(200);
+    expect(robots.body).toContain("Disallow: /api/");
+    expect(robots.headers["cache-control"]).toBe("no-cache");
+    // A client-side route with a dot in the middle is still a route.
+    const route = await app.inject({ method: "GET", url: "/orders/v1.2/items" });
+    expect(route.statusCode).toBe(200);
+    expect(route.body).toContain("<title>app</title>");
   });
 
   it("only the top-level assets folder is immutable, and an unknown API route is a JSON 404 that is never stored", async () => {

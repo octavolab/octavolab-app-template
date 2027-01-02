@@ -3,6 +3,12 @@ All notable changes to this project are documented here (Keep a Changelog, semve
 
 ## [Unreleased] - staging deployment hardening
 
+### Fixed (2027-01-02, ZAP baseline run 53280487075)
+- A path that names a file and does not exist (`/sitemap.xml`, a stale `/assets/*.js`) now answers 404 in plain text.
+  Before, the SPA fallback returned `index.html` with 200 for any unknown path, so ZAP got the page for `/robots.txt`
+  and `/sitemap.xml`. Client-side routes still get the page. Added `apps/web/public/robots.txt` (`Disallow: /api/`).
+- `SECURITY.md` lists the 4 ZAP warnings that remain and why each is accepted; none is ignored in the scanner.
+
 ### Security (2027-01-01, nightly osv-scanner red since 2026-12-30)
 - Overrides in `pnpm-workspace.yaml` force patched transitive versions: minimatch 11.0.26 (GHSA-p9q2-3w37-w9wr,
   GHSA-69rp-mmxg-f33g, GHSA-x3pc-7mcg-p4r2), @isaacs/nonrecursive-glob-match 1.1.13 and js-yaml 4.3.3
